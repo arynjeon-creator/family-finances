@@ -1877,7 +1877,8 @@ function planConfig(kind, Y) {
     };
   }
   const { cats } = Core.expensePivot(state.txs, 'full', '1231', 'income');
-  const list = incomeCats();
+  const ORDER = ['옥월급', '쭌월급'];   // 위에서부터 보일 순서 (여기 없는 항목은 그 아래)
+  const list = incomeCats().sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
   const cur = state.incBudgets[Y], prev = state.incBudgets[prevY];
   return {
     name: '수입', items: list,
