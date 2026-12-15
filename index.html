@@ -1797,10 +1797,7 @@ function renderIncomeBudgetView(Y) {
 function renderBudgetView(Y) {
   const { last } = periodInfo();
   const { el: elapsed, rows } = budgetRows(Y);
-  // 위험한 순서: 초과 → 주의 → 정상 → 예산 없음, 같은 상태면 집행률이 큰 순
-  const order = { over: 0, watch: 1, ok: 2, none: 3 };
-  rows.sort((a, b) => order[a.st.level] - order[b.st.level] || ((b.st.rate || 0) - (a.st.rate || 0)) || b.spent - a.spent);
-
+  // 정렬하지 않음: 예산 입력 화면과 같은 항목 순서(BUDGET_GROUPS)대로 표시
   const totB = rows.reduce((s, r) => s + r.b, 0);
   const totS = rows.filter(r => r.b).reduce((s, r) => s + r.spent, 0);   // 예산 있는 항목만 합계 비교
   const noBudgetSpent = rows.filter(r => !r.b).reduce((s, r) => s + r.spent, 0);
@@ -1830,7 +1827,7 @@ function renderBudgetView(Y) {
 
   return hero + `
   <div class="card">
-    ${rptHead('항목별', '위험한 순서 · 만원')}
+    ${rptHead('항목별', '만원')}
     ${!isFuture && !isPast ? `<p class="muted" style="margin:0 0 6px;font-size:12px">막대의 세로선은 경과율(${pct(elapsed)})이에요. 막대가 선을 넘으면 예산보다 빨리 쓰고 있다는 뜻이에요.</p>` : ''}
     ${rows.map(r => {
       const lv = LEVELS[r.st.level];
