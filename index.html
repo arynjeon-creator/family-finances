@@ -1748,15 +1748,42 @@ function render127Card(Y) {
     ${parts.map(p => `
       <div class="cat-row" style="cursor:default">
         <span class="dot" style="background:${RATIO_COLORS[p.i]}"></span>
-        <span class="nm">${p.name} <span class="muted" style="font-size:12px">목표 ${p.pctTarget}%</span></span>
+        <span class="nm" style="white-space:normal">${p.name} <span class="muted" style="font-size:12px;white-space:nowrap">목표 ${p.pctTarget}%${p.target ? ` (${man(p.target)}만)` : ''}</span></span>
         <span class="sh ${p.ok === null ? '' : p.ok ? 'good' : 'bad'}" style="font-weight:700">${p.real === null ? '-' : pct(p.real)}</span>
         <span class="amt">${man(p.act)}만</span>
         <span class="chg">${p.lv && !isFuture ? `<span class="badge ${p.lv.cls}">${p.lv.icon}${p.lv.label}</span>` : ''}</span></div>
       ${p.target && !isFuture ? `<div class="row-detail">${repayBar(p.rate, el, p.lv.cls, isPast)}
-        <div class="bud-meta muted"><span>목표 ${man(p.target)}만원 중 ${pct(p.rate)}</span></div></div>` : ''}`).join('')}
+        <div class="bud-meta muted"><span>목표 ${man(p.target)}만원 중 ${pct(p.rate)}</span></div></div>` : ''}
+      ${p.i === 1 ? debtPlanCompare(Y, p.target, baseBudget, p.act, isFuture) : ''}`).join('')}
     </div>
     <p class="muted" style="margin:8px 0 0;font-size:12px">기타수입(부의금·상속 등) ${man(R.otherInc[Y] || 0)}만원은 기준수입에서 뺐어요.
       저금 = 저축·투자 계좌 순입금(연금 포함), 빚상환 = 장기 대출 원금(외부자금 제외), 소비 = 지출 전체(선지출·이자 포함).</p>
+  </div>`;
+}
+
+// ----- 빚상환 목표 vs 대출 상환계획 합계 (1:2:7 카드의 빚상환 줄 아래) -----
+//  계획 합계 = 등록한 대출의 그 연도 계획 원금 합계 (외부자금 구분 없이 전체를 자력 상환으로 봄)
+//  판정: 차이가 목표의 ±5% 안이면 적정, 계획이 크면 주의, 작으면 여유
+function debtPlanCompare(Y, target, baseBudget, act, isFuture) {
+  const loans = Object.values(state.loans);
+  if (!loans.length) return '';
+  const withPlan = loans.filter(L => (L.plans || {})[Y] != null);
+  const planSum = withPlan.reduce((s, L) => s + L.plans[Y], 0);
+  const noPlan = loans.length - withPlan.length;
+  if (!target) return `<div class="pace-box" style="font-size:13px">대출 상환계획 합계 <b>${man(planSum)}만</b>
+    <div class="muted" style="font-size:12px">수입 예산을 입력하면 빚상환 목표와 비교해요.</div></div>`;
+  const diff = target - planSum, tol = target * 0.05;
+  const need = baseBudget ? planSum / baseBudget : null;
+  const judge = Math.abs(diff) <= tol ? '<span class="good">✅ 적정</span>'
+    : diff < 0 ? '<span class="bad">⚠️ 계획이 목표보다 큼</span>' : '<span class="muted">ℹ️ 목표에 여유</span>';
+  return `<div class="pace-box" style="font-size:13px">
+    <div class="muted" style="font-size:12px;margin-bottom:2px">상환계획 비교</div>
+    <div class="bud-meta"><span>빚상환 목표</span><b>${man(target)}만</b></div>
+    <div class="bud-meta"><span>대출 상환계획 합계</span><b>${man(planSum)}만</b></div>
+    ${!isFuture ? `<div class="bud-meta"><span>실적 <span class="muted" style="font-size:12px">외부자금 제외</span></span><b>${man(act)}만</b></div>` : ''}
+    <div class="bud-meta" style="margin-top:4px"><span>차이 <b class="${diff < -tol ? 'bad' : ''}">${signMan(diff)}만</b> ${judge}</span>
+      <span>${need !== null ? `필요 비율 <b>${(need * 100).toFixed(0)}%</b>` : ''}</span></div>
+    ${noPlan ? `<div class="muted" style="font-size:12px;margin-top:2px">${Y}년 계획이 없는 대출 ${noPlan}건은 합계에서 빠졌어요.</div>` : ''}
   </div>`;
 }
 
@@ -1773,7 +1800,7 @@ function renderIncomeBudgetView(Y) {
   const ib = state.incBudgets[Y], modes = ib.modes || {};
   const { cats } = Core.expensePivot(state.txs, 'full', '1231', 'income');
   const list = incomeCats().map(c => ({ c, b: ib.cats[c] || 0, a: (cats[c] || {})[Y] || 0, m: modes[c] || 'y' })).filter(x => x.b || x.a)
-    .sort((p, q) => q.b - p.b || q.a - p.a);
+    .sort((p, q) => (['옥월급', '쭌월급'].indexOf(p.c) + 1 || 99) - (['옥월급', '쭌월급'].indexOf(q.c) + 1 || 99));   // 입력 화면과 같은 순서
   return `
   <div class="card">
     <div class="rpt-head"><h2>${Y}년 수입 예산</h2><button class="link-btn" id="btnIncEdit" style="padding:0">✏️ 수정</button></div>
@@ -3268,7 +3295,7 @@ function renderSettings() {
 /* =====================================================================
    9단계: PIN 잠금 + 앱 설치
    ===================================================================== */
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const RELOCK_OPTIONS = [[0, '바로'], [1, '1분 후'], [5, '5분 후'], [10, '10분 후']];
 
 // ----- 설정 화면: 잠금 카드 -----
