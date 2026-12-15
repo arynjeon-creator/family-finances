@@ -1,0 +1,3575 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6f5c">
+<title>우리집 가계부 분석</title>
+<!-- 9단계: 휴대폰 설치(PWA)용 정보와 아이콘 -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  /* ===== 기본 색상과 글꼴 ===== */
+  :root {
+    --main: #1f6f5c;        /* 주 색상(초록) */
+    --main-soft: #e6f2ee;
+    --bg: #f5f6f4;
+    --card: #ffffff;
+    --text: #1d2321;
+    --sub: #6b7672;
+    --line: #e2e6e3;
+    --red: #c4473a;
+    --yellow: #b98a12;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Noto Sans KR", "Malgun Gothic", sans-serif;
+    font-size: 15px; line-height: 1.5;
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; background: var(--main); color: #fff;
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 700; }
+  header button { background: none; border: 0; color: #fff; font-size: 22px; padding: 4px 8px; }
+  main { max-width: 640px; margin: 0 auto; padding: 12px; }
+
+  /* ===== 카드(흰 상자) ===== */
+  .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  .muted { color: var(--sub); font-size: 13px; }
+  .notice { background: var(--main-soft); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+  .warn { background: #fdf3e1; color: #7a5a0c; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-top: 8px; }
+  .error { background: #fbe9e7; color: var(--red); border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-top: 8px; }
+
+  /* ===== 버튼 ===== */
+  .btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 14px; font-size: 15px; font-weight: 600;
+         background: var(--main); color: #fff; margin-top: 10px; }
+  .btn.gray { background: #e9ecea; color: var(--text); }
+  .btn:disabled { opacity: .5; }
+
+  /* ===== 표 ===== */
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--card); }
+  thead th { color: var(--sub); font-weight: 600; }
+  tr.total td { font-weight: 700; border-top: 2px solid var(--text); }
+
+  /* ===== 하단 탭 메뉴 ===== */
+  nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    display: flex; background: #fff; border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  nav button {
+    flex: 1; border: 0; background: none; padding: 8px 0 10px; font-size: 11px; color: var(--sub);
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  nav button .ico { font-size: 20px; line-height: 1.2; }
+  nav button.on { color: var(--main); font-weight: 700; }
+
+  .kv { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+  .kv:last-child { border-bottom: 0; }
+  .file-label { display: block; text-align: center; border: 2px dashed var(--main); color: var(--main); border-radius: 12px;
+                padding: 22px 10px; font-weight: 600; cursor: pointer; }
+  input[type=file] { display: none; }
+  .hidden { display: none !important; }
+
+  /* ===== 2단계: 전환 버튼, 증감 색, 그래프 ===== */
+  .seg { display: flex; background: #e9ecea; border-radius: 10px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; border: 0; background: none; border-radius: 8px; padding: 8px 4px; font-size: 13px; color: var(--sub); }
+  .seg button.on { background: #fff; color: var(--text); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .card-head h2 { margin: 0; }
+  .card-head .seg { flex: 0 0 auto; }
+  .bad { color: var(--red); }
+  .good { color: #1f7a3a; }
+  tr.click td { cursor: pointer; }
+  tr.sel td { background: var(--main-soft); font-weight: 700; }
+  tr.strong td { font-weight: 700; }
+  .yr-star { color: var(--sub); font-weight: 400; }
+
+  /* 그래프 색: 연도 순서대로 고정 (검증된 기본 팔레트 1~8번) */
+  :root { --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+          --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647; }
+  .viz svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+  .viz .grid { stroke: #eceeed; stroke-width: 1; }
+  .viz .axis-text { fill: var(--sub); font-size: 10px; }
+  .viz .end-label { fill: var(--text); font-size: 10px; font-weight: 600; }
+  .viz .cross { stroke: #9aa39f; stroke-width: 1; stroke-dasharray: 3 3; }
+  .chart-wrap { position: relative; }
+  .chart-tip { display: none; position: absolute; top: 2px; z-index: 5; background: rgba(255,255,255,.97); border: 1px solid var(--line);
+               border-radius: 10px; padding: 6px 9px; font-size: 12px; line-height: 1.55; box-shadow: 0 3px 10px rgba(0,0,0,.12);
+               pointer-events: none; white-space: nowrap; }
+  .chart-info { min-height: 40px; font-size: 12px; background: #f7f8f7; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; }
+  .chart-info .row { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; white-space: nowrap; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; margin-top: 6px; color: var(--text); }
+  .sw { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; }
+  .link-btn { border: 0; background: none; color: var(--main); font-weight: 600; font-size: 13px; padding: 8px 0 0; }
+
+  /* ===== 3단계: 소분류 분석 ===== */
+  .search { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; font-size: 15px; background: #fafbfa; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: #fff; border-radius: 16px;
+          padding: 5px 10px; font-size: 13px; color: var(--text); }
+  .chip.clear { color: var(--sub); }
+  .sub-item { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .sub-item .chk { flex: 0 0 22px; height: 22px; border: 2px solid #c8cecb; border-radius: 6px; color: #fff; font-size: 13px;
+                   display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  .sub-item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub-item .amt { color: var(--sub); font-size: 12px; white-space: nowrap; }
+  .sub-item.on .nm { font-weight: 700; }
+  td.cell { cursor: pointer; text-decoration: underline dotted #b9c1bd; text-underline-offset: 3px; }
+  td.cell-on { background: var(--main-soft); }
+  .tx { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .tx-top { display: flex; justify-content: space-between; gap: 8px; }
+  .tx-top b { white-space: nowrap; }
+  #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: rgba(29,35,33,.92); color: #fff;
+           padding: 10px 16px; border-radius: 20px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  #toast.show { opacity: 1; }
+
+  /* ===== 4단계: 예산 ===== */
+  .lv-ok { --lv: #1f7a3a; } .lv-watch { --lv: #b98a12; } .lv-over { --lv: #c4473a; } .lv-none { --lv: #9aa39f; }
+  .badge { font-size: 12px; font-weight: 700; color: var(--lv); white-space: nowrap; }
+  .bud-row { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .bud-row:last-child { border-bottom: 0; }
+  .bud-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .bud-bar { position: relative; height: 10px; background: #edf0ee; border-radius: 5px; margin: 8px 0 6px; }
+  .bud-bar .fill { height: 100%; border-radius: 5px; background: var(--lv); }
+  .bud-bar .mark { position: absolute; top: -4px; width: 2px; height: 18px; background: var(--text); border-radius: 1px; transform: translateX(-1px); }
+  .bud-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .bud-meta.muted { font-size: 12px; margin-top: 2px; }
+  .bud-in-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .bud-in { width: 110px; text-align: right; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font-size: 16px; }
+  .btn-row { display: flex; gap: 8px; }
+  .btn.small { padding: 10px; font-size: 13px; margin-top: 0; }
+
+  /* ===== 5단계: 대출 ===== */
+  .loan-card { cursor: pointer; }
+  .loan-bal { font-size: 24px; font-weight: 800; margin: 4px 0; letter-spacing: -0.5px; }
+  .loan-table td, .loan-table th { padding: 7px 5px; }
+  .plan-in { width: 64px; text-align: right; border: 1px solid var(--line); border-radius: 6px; padding: 6px; font-size: 14px; }
+  .rate-add { display: flex; gap: 6px; margin-top: 10px; }
+  .rate-add input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 9px 8px; font-size: 15px; }
+  .rate-add .btn { flex: 0 0 64px; }
+  .form label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 10px; }
+  .form input, .form select { display: block; width: 100%; margin-top: 4px; border: 1px solid var(--line); border-radius: 8px;
+                              padding: 10px; font-size: 15px; color: var(--text); background: #fff; }
+  .form-2 { display: flex; gap: 8px; } .form-2 label { flex: 1; min-width: 0; }
+
+  /* ===== 6단계: 외부자금 / 상환능력 ===== */
+  .pace-box { background: #f7f8f7; border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
+  .tx-ext { background: #f3f7fd; margin: 0 -8px; padding-left: 8px; padding-right: 8px; }
+  .ext-tag { border: 0; background: #e3edfb; color: #1a4f8f; border-radius: 12px; padding: 4px 10px; font-size: 12px; font-weight: 600; margin-top: 4px; }
+  .ext-edit { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 6px; }
+  .ext-edit label { display: block; font-size: 12px; color: var(--sub); }
+  .ext-edit input { width: 100%; margin-top: 3px; border: 1px solid var(--line); border-radius: 8px; padding: 9px; font-size: 15px; }
+  .ext-edit .chips { margin: 8px 0; }
+  .check { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 8px; }
+  .check input { width: 18px; height: 18px; }
+
+  /* ===== 7단계: 자산 / AI ===== */
+  .asset-row { padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .strong-kv { font-size: 16px; border-top: 2px solid var(--text); margin-top: 4px; }
+  .ext-edit select { display: block; width: 100%; margin-top: 3px; border: 1px solid var(--line); border-radius: 8px; padding: 9px; font-size: 15px; background: #fff; }
+  .chip-on { background: var(--main); color: #fff; border-color: var(--main); font-weight: 700; }
+  .chk-chip input { margin: 0; }
+  .ai-preview { width: 100%; height: 220px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 12px;
+                line-height: 1.5; background: #fafbfa; color: var(--text); font-family: inherit; }
+  textarea.search { font-family: inherit; resize: vertical; }
+  .link-a { text-align: center; text-decoration: none; flex: 1; display: block; }
+
+  /* ===== 8단계: 홈 / 백업 ===== */
+  .alert-row { display: flex; gap: 8px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; cursor: pointer; }
+  .alert-row:last-child { border-bottom: 0; }
+  .alert-row span:nth-child(2) { flex: 1; }
+  .alert-btn { flex: 0 0 auto; border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 3px 10px;
+               font-size: 12px; color: var(--sub); }
+  .alert-hidden { opacity: .55; }
+  .btn.danger { background: #fbe9e7; color: var(--red); }
+
+  /* ===== 수정본: 대출 연간 현황 ===== */
+  .bud-bar.cum { height: 6px; margin: 4px 0 2px; }
+  .bud-bar.cum .fill { background: var(--s1); }
+  .section-title { font-size: 14px; margin: 16px 4px 8px; }
+  /* ===== 연도비교: 큰 총액 + 대분류 도넛 + 4년 비교 ===== */
+  .hero-num { font-size: 30px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; margin: 2px 0; }
+  .hero-num span { font-size: 17px; font-weight: 700; margin-left: 2px; }
+  .rpt-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--text); padding-bottom: 6px; margin-bottom: 10px; }
+  .rpt-head h2 { margin: 0; }
+  .rpt-head .muted { font-size: 12px; }
+  .donut { display: block; width: 170px; height: 170px; margin: 4px auto 12px; }
+  .cat-row { display: flex; align-items: center; gap: 8px; padding: 9px 4px; border-bottom: 1px dashed var(--line); font-size: 14px; cursor: pointer; }
+  .cat-row.open { background: #f2f3f2; border-radius: 8px; border-bottom-color: transparent; padding-left: 8px; padding-right: 8px; }
+  .cat-row .dot { flex: 0 0 10px; height: 10px; border-radius: 50%; }
+  .cat-row .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cat-row .sh { color: var(--sub); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .cat-row .amt { width: 64px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .cat-row .chg { width: 50px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .sub-bars { border-left: 2px solid; margin: 6px 0 8px 10px; padding: 2px 0 2px 12px; }
+  .sb-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; color: #444; }
+  .sb-nm { width: 82px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sb-track { flex: 1; height: 7px; background: #eee; border-radius: 4px; position: relative; overflow: hidden; }
+  .sb-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+  .sb-pct { width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+  .sb-link { display: block; margin-left: auto; color: var(--text); font-size: 13px; }
+  .more-btn { display: block; width: 100%; border: 0; background: none; color: var(--sub); font-size: 13px; padding: 10px 0 2px; }
+  .yr-bar { display: flex; align-items: center; gap: 10px; padding: 6px 0; color: var(--sub); font-size: 14px; }
+  .yr-bar .y { width: 44px; font-variant-numeric: tabular-nums; }
+  .yr-bar .trk { flex: 1; height: 12px; background: #f0f0f0; border-radius: 6px; overflow: hidden; }
+  .yr-bar .trk i { display: block; height: 100%; background: #bdbdbd; border-radius: 6px; }
+  .yr-bar .v { width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
+  .yr-bar.cur { color: var(--text); font-weight: 700; }
+  .yr-bar.cur .trk i { background: #111; }
+  .hero-num.sm { font-size: 24px; }
+  .hero-sub { display: flex; gap: 18px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 14px; }
+  .hero-sub > div { display: flex; gap: 6px; align-items: baseline; }
+  .big-pct { font-size: 28px; font-weight: 800; letter-spacing: -1px; color: var(--lv); }
+  .cat-row .amt.wide { width: auto; min-width: 70px; }
+  .dot-inline { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--lv); margin-right: 6px; vertical-align: 1px; }
+  .row-detail { padding: 0 4px 6px 22px; }
+  /* ===== 9단계: 잠금 화면 / 설정 ===== */
+  .lock { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; align-items: center; justify-content: center; }
+  body.locked header, body.locked nav, body.locked main { visibility: hidden; }
+  .lock-box { width: 100%; max-width: 320px; text-align: center; padding: 20px; }
+  .lock-icon { width: 64px; height: 64px; border-radius: 16px; }
+  .lock-title { font-size: 20px; font-weight: 800; margin-top: 10px; }
+  .lock-sub { color: var(--sub); font-size: 14px; margin: 4px 0 18px; }
+  .lock-dots { display: flex; justify-content: center; gap: 14px; height: 16px; }
+  .lock-dots span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #111; }
+  .lock-dots span.on { background: #111; }
+  .lock-dots.shake { animation: shake .35s; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+  .lock-msg { color: var(--red); font-size: 13px; height: 20px; margin: 10px 0 8px; }
+  .lock-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .lock-pad button { height: 60px; border: 0; border-radius: 30px; background: #fff; font-size: 24px; font-weight: 600; color: var(--text);
+                     box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .lock-pad button:active { background: var(--main-soft); }
+  .lock-pad button:disabled { opacity: .4; }
+  .lock-forgot { border: 0; background: none; color: var(--sub); font-size: 13px; margin-top: 18px; text-decoration: underline; }
+  .pin-in { display: block; width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; font-size: 18px;
+            letter-spacing: 6px; margin-bottom: 8px; }
+  .relock-sel { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 14px; background: #fff; }
+  .ratio-row { display: flex; gap: 8px; }
+  .ratio-row label { flex: 1; font-size: 12px; color: var(--sub); }
+  .ratio-row input { display: block; width: 100%; margin-top: 3px; text-align: right; border: 1px solid var(--line); border-radius: 8px; padding: 9px; font-size: 16px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="pageTitle">홈</h1>
+  <button id="btnSettings" aria-label="설정">⚙️</button>
+</header>
+
+<main id="app"></main>
+<div id="lock" class="lock hidden"></div>
+
+<nav id="tabbar">
+  <button data-tab="home" class="on"><span class="ico">🏠</span>홈</button>
+  <button data-tab="years"><span class="ico">📊</span>연도비교</button>
+  <button data-tab="budget"><span class="ico">🎯</span>예산</button>
+  <button data-tab="loan"><span class="ico">🏦</span>대출</button>
+  <button data-tab="asset"><span class="ico">💼</span>자산·AI</button>
+</nav>
+
+<script>
+/* =====================================================================
+   [1] 계산 부분 (CORE)
+   - 화면과 상관없는 순수 계산 함수들입니다.
+   - 파일 읽기, 분류 규칙, 집계가 여기 있습니다.
+   ===================================================================== */
+/* CORE-START */
+const Core = (() => {
+
+  // 분석에서 빼는 대분류(선지출)
+  const EXCLUDED_CATS = ['육아(선지출)', '자동차/주유(선지출)'];
+
+  // 거래내역 파일에 꼭 있어야 하는 열 이름
+  const REQUIRED_COLS = ['entry_date', 'item', 'money', 'l_account', 'l_account_id', 'r_account', 'r_account_id'];
+
+  // 분류 이름표 (화면 표시용)
+  const TYPE_LABELS = {
+    expense: '지출', income: '수입', loanRepay: '대출 원금 상환', borrow: '차입',
+    cardPay: '카드대금 결제', transfer: '계좌 이동·저축·투자', other: '기타',
+    exZero: '제외 – 0원 거래', exOpening: '제외 – 기초잔액·보정', exPrepaid: '제외 – 선지출'
+  };
+
+  // ① 글자 해독: UTF-8로 먼저 읽어보고, 깨지면 EUC-KR(한글 윈도우 형식)로 읽기
+  function decodeBytes(buffer) {
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    } catch (e) {
+      text = new TextDecoder('euc-kr').decode(buffer);
+    }
+    return text.replace(/^﻿/, ''); // 파일 맨 앞의 보이지 않는 표시(BOM) 제거
+  }
+
+  // ② 표 형태로 나누기: 탭(TSV) 또는 쉼표(CSV) 자동 판별, 따옴표 안의 쉼표·줄바꿈도 처리
+  function parseTable(text) {
+    const firstLine = text.split(/\r?\n/, 1)[0];
+    const sep = firstLine.includes('\t') ? '\t' : ',';
+    const rows = [];
+    let row = [], cell = '', inQuote = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuote) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') { cell += '"'; i++; } else { inQuote = false; }
+        } else { cell += ch; }
+      } else if (ch === '"' && cell === '') {
+        inQuote = true;
+      } else if (ch === sep) {
+        row.push(cell); cell = '';
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else {
+        cell += ch;
+      }
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter(r => r.some(c => c.trim() !== ''));  // 빈 줄 제거
+  }
+
+  // ③ 소분류 만들기: item의 괄호 앞부분, 띄어쓰기 제거
+  //    예) "마트(쿠팡)" → "마트",  "단백질 쉐이크" → "단백질쉐이크"
+  function subOf(item) {
+    const head = item.split('(')[0].replace(/\s+/g, '');
+    return head || item.replace(/\s+/g, '') || '(이름없음)';
+  }
+
+  // ④ 한 줄(거래 1건)을 분류하기 — 설계서 3장의 규칙
+  function classify(t) {
+    if (t.money === 0) return 'exZero';
+    if (t.lAcc === '순자산' || t.rAcc === '순자산' || t.lId === '기초잔액' || t.rId === '기초잔액') return 'exOpening';
+    if (t.lAcc === '비용') return EXCLUDED_CATS.includes(t.lId) ? 'exPrepaid' : 'expense';
+    if (t.rAcc === '수익') return 'income';
+    if (t.lAcc === '부채' && t.lId === '갚을돈') return 'loanRepay';
+    if (t.rAcc === '부채' && t.rId === '갚을돈') return 'borrow';
+    if (t.lAcc === '부채' && t.rAcc === '자산') return 'cardPay';
+    if (t.lAcc === '자산' && (t.rAcc === '자산' || t.rAcc === '부채')) return 'transfer';
+    return 'other';
+  }
+
+  // ⑤ 파일 전체 처리: 글자 → 표 → 거래 목록(분류 포함) + 요약
+  function processFile(buffer) {
+    const rows = parseTable(decodeBytes(buffer));
+    if (rows.length < 2) throw new Error('파일에 거래내역이 없습니다.');
+    const header = rows[0].map(h => h.trim());
+    const missing = REQUIRED_COLS.filter(c => !header.includes(c));
+    if (missing.length) throw new Error('이 파일에는 필요한 열이 없습니다: ' + missing.join(', '));
+    const col = name => header.indexOf(name);
+    const idx = {
+      date: col('entry_date'), item: col('item'), money: col('money'),
+      lAcc: col('l_account'), lId: col('l_account_id'), rAcc: col('r_account'), rId: col('r_account_id'), memo: col('memo')
+    };
+
+    const txs = [];
+    const problems = [];
+    rows.slice(1).forEach((r, n) => {
+      const get = k => (idx[k] >= 0 && r[idx[k]] !== undefined ? r[idx[k]].trim() : '');
+      const date = get('date').replace(/[^0-9]/g, '');
+      const money = Number(get('money').replace(/,/g, ''));
+      if (date.length !== 8 || Number.isNaN(money)) {
+        problems.push(n + 2); // 파일의 실제 줄 번호(제목 줄 포함)
+        return;
+      }
+      const t = {
+        date, y: date.slice(0, 4), m: date.slice(4, 6),
+        item: get('item'), money,
+        lAcc: get('lAcc'), lId: get('lId'), rAcc: get('rAcc'), rId: get('rId'), memo: get('memo')
+      };
+      t.type = classify(t);
+      if (t.type === 'expense') { t.cat = t.lId; t.sub = subOf(t.item); }
+      if (t.type === 'income') { t.cat = t.rId; t.sub = subOf(t.item); }
+      if (t.type === 'loanRepay' || t.type === 'borrow') { t.loanKey = t.item.split('(')[0].trim(); }
+      txs.push(t);
+    });
+
+    ensureSigs(txs);
+    return { txs, summary: summarize(txs), problems };
+  }
+
+  // 거래마다 '이름표(sig)' 붙이기: 날짜|내용|금액|같은 거래 중 몇 번째
+  //  → 파일을 다시 올려도 같은 거래에는 같은 이름표가 붙어서, 외부자금 표시가 유지됩니다
+  function ensureSigs(txs) {
+    const cnt = {};
+    txs.forEach(t => {
+      const k = `${t.date}|${t.item}|${t.money}`;
+      cnt[k] = (cnt[k] || 0) + 1;
+      t.sig = `${k}|${cnt[k]}`;
+      if (t.type === 'income' && !t.sub) t.sub = subOf(t.item);   // 예전에 저장한 수입에도 소분류 붙이기
+    });
+    return txs;
+  }
+
+  // ⑥ 업로드 미리보기용 요약
+  function summarize(txs) {
+    const dates = txs.map(t => t.date).sort();
+    const byType = {};
+    txs.forEach(t => {
+      byType[t.type] = byType[t.type] || { n: 0, sum: 0 };
+      byType[t.type].n++; byType[t.type].sum += t.money;
+    });
+    const refunds = txs.filter(t => t.type === 'expense' && t.money < 0).length;
+    return { count: txs.length, from: dates[0], to: dates[dates.length - 1], byType, refunds };
+  }
+
+  // ⑦ 지출을 [대분류 × 연도]로 합계 (환불 음수는 자동 차감됨)
+  function expenseByCatYear(txs) {
+    const years = new Set(), cats = {};
+    txs.filter(t => t.type === 'expense').forEach(t => {
+      years.add(t.y);
+      cats[t.cat] = cats[t.cat] || {};
+      cats[t.cat][t.y] = (cats[t.cat][t.y] || 0) + t.money;
+    });
+    return { years: [...years].sort(), cats };
+  }
+
+  // ⑧ 대분류별 소분류 개수
+  function subCountByCat(txs) {
+    const m = {};
+    txs.filter(t => t.type === 'expense').forEach(t => {
+      m[t.cat] = m[t.cat] || new Set();
+      m[t.cat].add(t.sub);
+    });
+    const out = {};
+    Object.keys(m).forEach(k => out[k] = m[k].size);
+    return out;
+  }
+
+  /* ---------- 2단계: 연도비교용 계산 ---------- */
+
+  // 저장된 거래 중 가장 마지막 날짜 (예: "20261213")
+  function latestDate(txs) {
+    return txs.reduce((m, t) => (t.date > m ? t.date : m), '');
+  }
+
+  // 거래가 있는 연도 목록 (오름차순)
+  function yearsOf(txs) {
+    return [...new Set(txs.map(t => t.y))].sort();
+  }
+
+  // 기간 필터: mode가 'same'(같은 기간)이면 각 연도의 1월 1일 ~ 기준일(cutoff, 예 "1213")까지만 포함
+  function inPeriod(t, mode, cutoff) {
+    return mode !== 'same' || t.date.slice(4) <= cutoff;
+  }
+
+  // 연도별 수입·지출 요약: 근로소득(이름에 '월급·급여·상여'), 기타수입, 수입합계, 지출, 수지
+  function yearSummary(txs, mode, cutoff) {
+    const years = yearsOf(txs);
+    const rows = { work: {}, otherIncome: {}, income: {}, expense: {}, net: {} };
+    const add = (obj, y, v) => { obj[y] = (obj[y] || 0) + v; };
+    txs.forEach(t => {
+      if (!inPeriod(t, mode, cutoff)) return;
+      if (t.type === 'income') {
+        add(/월급|급여|상여/.test(t.cat) ? rows.work : rows.otherIncome, t.y, t.money);
+        add(rows.income, t.y, t.money);
+      } else if (t.type === 'expense') {
+        add(rows.expense, t.y, t.money);
+      }
+    });
+    years.forEach(y => { rows.net[y] = (rows.income[y] || 0) - (rows.expense[y] || 0); });
+    return { years, rows };
+  }
+
+  // 대분류 × 연도 표 (기간 필터 적용). type: 'expense'(지출, 기본) 또는 'income'(수입)
+  function expensePivot(txs, mode, cutoff, type = 'expense') {
+    const cats = {};
+    txs.forEach(t => {
+      if (t.type !== type || !inPeriod(t, mode, cutoff)) return;
+      cats[t.cat] = cats[t.cat] || {};
+      cats[t.cat][t.y] = (cats[t.cat][t.y] || 0) + t.money;
+    });
+    return { years: yearsOf(txs), cats };
+  }
+
+  // 월별 지출: { "2023": [1월, 2월, … 12월], … }
+  // pred는 '어떤 거래를 포함할지' 정하는 조건 함수 (없으면 지출 전체)
+  function monthlyBy(txs, pred, mode, cutoff, type = 'expense') {
+    const out = {};
+    yearsOf(txs).forEach(y => { out[y] = Array(12).fill(0); });
+    txs.forEach(t => {
+      if (t.type !== type || !inPeriod(t, mode, cutoff)) return;
+      if (pred && !pred(t)) return;
+      out[t.y][Number(t.m) - 1] += t.money;
+    });
+    return out;
+  }
+  function monthlyExpense(txs, cat, mode, cutoff) {
+    return monthlyBy(txs, cat ? (t => t.cat === cat) : null, mode, cutoff);
+  }
+
+  /* ---------- 3단계: 소분류 분석용 계산 ---------- */
+
+  // 한 대분류 안의 소분류별 통계: 전체 금액·건수 + 연도별 {sum, n}
+  // 건수(n)는 환불(음수)을 빼고 실제 지출 건만 셉니다.
+  function subStats(txs, cat, mode, cutoff, type = 'expense') {
+    const m = {};
+    txs.forEach(t => {
+      if (t.type !== type || t.cat !== cat || !inPeriod(t, mode, cutoff)) return;
+      const s = m[t.sub] || (m[t.sub] = { sub: t.sub, total: 0, n: 0, byYear: {} });
+      const b = s.byYear[t.y] || (s.byYear[t.y] = { sum: 0, n: 0 });
+      s.total += t.money; b.sum += t.money;
+      if (t.money > 0) { s.n++; b.n++; }
+    });
+    return Object.values(m);
+  }
+
+  // 여러 소분류 통계를 하나로 합치기 (합계 보기용)
+  function combineStats(list) {
+    const out = { total: 0, n: 0, byYear: {} };
+    list.forEach(s => {
+      out.total += s.total; out.n += s.n;
+      Object.entries(s.byYear).forEach(([y, b]) => {
+        const o = out.byYear[y] || (out.byYear[y] = { sum: 0, n: 0 });
+        o.sum += b.sum; o.n += b.n;
+      });
+    });
+    return out;
+  }
+
+  // 소분류 정렬: amount(금액 큰 순) / count(건수 많은 순) / name(가나다순)
+  function sortSubs(list, by) {
+    const arr = list.slice();
+    if (by === 'count') arr.sort((a, b) => b.n - a.n || b.total - a.total);
+    else if (by === 'name') arr.sort((a, b) => a.sub.localeCompare(b.sub, 'ko'));
+    else arr.sort((a, b) => b.total - a.total);
+    return arr;
+  }
+
+  /* ---------- 4단계: 예산용 계산 ---------- */
+
+  function daysInYear(y) {
+    y = Number(y);
+    return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 366 : 365;
+  }
+  function dayOfYear(d) {  // "20261213" → 347
+    const y = +d.slice(0, 4), m = +d.slice(4, 6), dd = +d.slice(6, 8);
+    return Math.round((Date.UTC(y, m - 1, dd) - Date.UTC(y, 0, 1)) / 864e5) + 1;
+  }
+
+  // 경과율: 그 해가 얼마나 지났는지 (0~1). 기준은 '저장된 마지막 거래일'
+  //  - 지난 해 = 1(100%), 아직 오지 않은 해 = 0
+  function elapsedRate(year, latest) {
+    const ly = latest.slice(0, 4);
+    if (year < ly) return 1;
+    if (year > ly) return 0;
+    return dayOfYear(latest) / daysInYear(year);
+  }
+
+  // 예산 상태: 집행률(실적÷예산)과 경과율 비교
+  //  none = 예산 없음 / over = 예산 초과 / watch = 경과율보다 빨리 쓰는 중 / ok = 정상
+  function budgetStatus(spent, budget, elapsed) {
+    if (!budget) return { rate: null, level: 'none' };
+    const rate = spent / budget;
+    return { rate, level: rate > 1 ? 'over' : rate > elapsed ? 'watch' : 'ok' };
+  }
+
+  // 연말 예상 지출: 지금까지의 속도로 1년을 채웠을 때
+  function projectYearEnd(spent, elapsed) {
+    return elapsed > 0 ? spent / elapsed : 0;
+  }
+
+  /* ---------- 5단계: 대출용 계산 ---------- */
+
+  const normItem = s => s.replace(/\s+/g, '');
+
+  // 한 대출(연결 키)의 상환·차입 거래
+  function loanTxs(txs, key) {
+    return txs.filter(t => (t.type === 'loanRepay' || t.type === 'borrow') && t.loanKey === key);
+  }
+
+  // 특정 날짜(d)가 끝났을 때의 잔액
+  //  - 기준일 잔액 = 기준일 거래까지 반영된 잔액
+  //  - 상환은 잔액을 줄이고, 같은 키로 새로 빌린 돈(차입)은 잔액을 늘립니다
+  function balanceAt(txs, key, baseDate, baseBal, d) {
+    let bal = baseBal;
+    loanTxs(txs, key).forEach(t => {
+      const delta = t.type === 'loanRepay' ? -t.money : t.money;
+      if (d >= baseDate) { if (t.date > baseDate && t.date <= d) bal += delta; }
+      else if (t.date > d && t.date <= baseDate) bal -= delta;
+    });
+    return bal;
+  }
+
+  function sumByYear(list) {
+    const o = {};
+    list.forEach(t => { o[t.y] = (o[t.y] || 0) + t.money; });
+    return o;
+  }
+  function repaidByYear(txs, key) {
+    return sumByYear(txs.filter(t => t.type === 'loanRepay' && t.loanKey === key));
+  }
+  function interestByYear(txs, ikey) {
+    if (!ikey) return {};
+    return sumByYear(txs.filter(t => t.type === 'expense' && normItem(t.item) === ikey));
+  }
+
+  // 이자 항목 후보: 소분류가 '대출이자'인 항목 이름 (띄어쓰기 제거)
+  function interestOptions(txs) {
+    return [...new Set(txs.filter(t => t.type === 'expense' && t.sub === '대출이자').map(t => normItem(t.item)))].sort();
+  }
+  // 대출 이름으로 이자 항목 추천: 괄호 안 단어(예: 신협-토지 → 토지)가 이름에 들어 있으면 점수, 이름 맨 앞이면 가산점
+  function guessInterest(name, options) {
+    let best = null, bestScore = 0, tie = false;
+    options.forEach(o => {
+      const inner = (o.match(/\(([^)]*)\)/) || [])[1] || '';
+      let score = 0;
+      inner.split(/[-,\s]/).filter(w => w.length >= 2).forEach(w => {
+        if (name.includes(w)) score = Math.max(score, w.length + (name.startsWith(w) ? 1 : 0));
+      });
+      if (score > bestScore) { best = o; bestScore = score; tie = false; }
+      else if (score && score === bestScore) tie = true;
+    });
+    return tie ? '' : (best || '');
+  }
+
+  // 상환 기록이 6건 이상인 키 = 장기 대출 후보
+  function loanCandidates(txs) {
+    const cnt = {};
+    txs.filter(t => t.type === 'loanRepay').forEach(t => { cnt[t.loanKey] = (cnt[t.loanKey] || 0) + 1; });
+    return Object.keys(cnt).filter(k => cnt[k] >= 6).sort((a, b) => cnt[b] - cnt[a]);
+  }
+  function allLoanKeys(txs) {
+    const cnt = {};
+    txs.filter(t => t.type === 'loanRepay' || t.type === 'borrow').forEach(t => { cnt[t.loanKey] = (cnt[t.loanKey] || 0) + 1; });
+    return Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || a.localeCompare(b));
+  }
+
+  // 단기 차입 목록 (장기 대출로 등록한 키는 제외)
+  function shortTermList(txs, excludeKeys) {
+    const m = {};
+    txs.forEach(t => {
+      if ((t.type !== 'loanRepay' && t.type !== 'borrow') || excludeKeys.includes(t.loanKey)) return;
+      const s = m[t.loanKey] || (m[t.loanKey] = { key: t.loanKey, borrowed: 0, repaid: 0, first: t.date, last: t.date });
+      if (t.type === 'borrow') s.borrowed += t.money; else s.repaid += t.money;
+      if (t.date < s.first) s.first = t.date;
+      if (t.date > s.last) s.last = t.date;
+    });
+    return Object.values(m).map(s => ({ ...s, out: s.borrowed - s.repaid }))
+      .sort((a, b) => b.last.localeCompare(a.last));
+  }
+
+  // 금리 이력에서 날짜 d에 적용되는 금리
+  function rateAt(rates, d) {
+    let r = null;
+    (rates || []).slice().sort((a, b) => a.from.localeCompare(b.from)).forEach(x => { if (x.from <= d) r = x; });
+    return r;
+  }
+  function addMonths(d, n) {  // "20260915", 3 → "20261215"
+    const dt = new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1 + n, +d.slice(6, 8)));
+    return dt.toISOString().slice(0, 10).replace(/-/g, '');
+  }
+
+  // 연도별 계획 달성 상태: done(달성) / ok(순조: 경과율 이상) / behind(미달) / none(계획 없음)
+  function repayLevel(actual, plan, elapsed) {
+    if (!plan) return { rate: null, level: 'none' };
+    const rate = actual / plan;
+    return { rate, level: rate >= 1 ? 'done' : rate >= elapsed ? 'ok' : 'behind' };
+  }
+
+  // 완료 예상 연도 계산
+  //  bal: 현재 잔액, curY: 올해, plans: {연도: 계획 원금}, actualCur: 올해 실제 상환액
+  //  monthly·remainMonths: 계획이 없는 해에 쓸 월 정기상환액(선택)
+  //  rate: 현재 금리(%) → 예상 잔여 이자(참고값) 계산
+  function forecastPayoff(o) {
+    const y0 = Number(o.curY), r = (o.rate || 0) / 100, path = [];
+    let bal = o.bal, interest = 0;
+    const planOf = y => (o.plans[y] != null ? o.plans[y] : (o.monthly ? o.monthly * 12 : null));
+    // 올해: 계획이 있으면 '계획 − 이미 갚은 돈'만큼 더 갚는다고 봄
+    const payCur = o.plans[y0] != null ? Math.max(0, o.plans[y0] - o.actualCur) : (o.monthly ? o.monthly * (o.remainMonths || 0) : 0);
+    bal -= payCur;
+    path.push({ y: String(y0), end: Math.max(0, bal) });
+    if (bal <= 0) return { year: String(y0), path, interest, short: 0 };
+    for (let y = y0 + 1; y <= y0 + 40; y++) {
+      const p = planOf(y);
+      if (p == null) return { year: null, path, interest, short: bal, stopY: String(y - 1) };
+      const start = bal;
+      bal -= p;
+      interest += (start + Math.max(0, bal)) / 2 * r;
+      path.push({ y: String(y), end: Math.max(0, bal) });
+      if (bal <= 0) return { year: String(y), path, interest, short: 0 };
+    }
+    return { year: null, path, interest, short: bal, stopY: String(y0 + 40) };
+  }
+
+  /* ---------- 6단계: 외부자금 / 상환능력 ---------- */
+
+  // 외부자금 금액 (상환액보다 크게 입력해도 상환액까지만 인정)
+  const extAmt = (t, ext) => (ext[t.sig] ? Math.min(ext[t.sig].amount, t.money) : 0);
+
+  // 연도별 상환능력 지표 (등록한 장기 대출 기준)
+  //  keys: 대출 연결 키 목록, ikeys: 이자 항목 목록, ext: {sig: {amount, source}}
+  //  includePrepaid: 선지출(정액이체)을 생활비로 포함할지
+  function capacity(txs, keys, ikeys, ext, includePrepaid) {
+    const years = yearsOf(txs);
+    const R = { repaid: {}, ext: {}, self: {}, interest: {}, work: {}, spend: {}, room: {}, burden: {}, selfRatio: {}, cover: {} };
+    const add = (o, y, v) => { o[y] = (o[y] || 0) + v; };
+    txs.forEach(t => {
+      if (t.type === 'loanRepay' && keys.includes(t.loanKey)) { add(R.repaid, t.y, t.money); add(R.ext, t.y, extAmt(t, ext)); }
+      if (t.type === 'expense') {
+        add(R.spend, t.y, t.money);
+        if (ikeys.includes(normItem(t.item))) add(R.interest, t.y, t.money);
+      }
+      if (t.type === 'exPrepaid' && includePrepaid) add(R.spend, t.y, t.money);
+      if (t.type === 'income' && /월급|급여|상여/.test(t.cat)) add(R.work, t.y, t.money);
+    });
+    years.forEach(y => {
+      const rep = R.repaid[y] || 0, ex = R.ext[y] || 0, it = R.interest[y] || 0, wk = R.work[y] || 0;
+      R.self[y] = rep - ex;
+      R.selfRatio[y] = rep ? R.self[y] / rep : null;
+      R.burden[y] = wk ? (R.self[y] + it) / wk : null;             // 자력 부담률
+      R.room[y] = wk - (R.spend[y] || 0);                          // 상환 여력 = 근로소득 − 지출(이자 포함)
+      R.cover[y] = R.room[y] - R.self[y];                          // 여력 − 자력 원금 (+면 여력 안에서 갚음)
+    });
+    return { years, R };
+  }
+
+  // 최근 12개월 상환 속도 (전체 / 외부자금 / 자력)
+  function recentPace(txs, key, ext, latest) {
+    const from = addMonths(latest, -12);
+    let total = 0, ex = 0;
+    txs.forEach(t => {
+      if (t.type !== 'loanRepay' || t.loanKey !== key || t.date <= from || t.date > latest) return;
+      total += t.money; ex += extAmt(t, ext);
+    });
+    return { total, ext: ex, self: total - ex };
+  }
+
+  // 1년에 pace만큼 갚을 때 잔액 bal이 0이 되는 연도
+  function paceYear(bal, pace, latest) {
+    if (bal <= 0) return latest.slice(0, 4);
+    if (pace <= 0) return null;
+    const months = Math.ceil(bal / (pace / 12));
+    if (months > 600) return null;
+    return addMonths(latest, months).slice(0, 4);
+  }
+
+  /* ---------- 7단계: 자산 현황 ---------- */
+
+  const ASSET_GROUPS = ['현금성', '저축', '투자', '부동산', '기타', '제외'];
+
+  // 계좌 이름으로 분류 추천
+  function guessGroup(name) {
+    if (/증권|ISA|가상|코인|주식|펀드/i.test(name)) return '투자';
+    if (/예적금|예금|적금|연금|상조|청약/.test(name)) return '저축';
+    if (/부동산|주택|토지|아파트/.test(name)) return '부동산';
+    if (/받을돈|선급금|대여/.test(name)) return '기타';
+    return '현금성';
+  }
+
+  // 한 거래가 계좌 acc의 잔액을 얼마나 바꾸는지 (차변이면 +, 대변이면 −)
+  function assetFlow(t, acc) {
+    if (t.lAcc === '자산' && t.lId === acc) return t.money;
+    if (t.rAcc === '자산' && t.rId === acc) return -t.money;
+    return 0;
+  }
+
+  // 거래내역에 나오는 자산 계좌 목록 (거래 건수 많은 순)
+  function assetAccounts(txs) {
+    const m = {};
+    txs.forEach(t => {
+      [['lAcc', 'lId'], ['rAcc', 'rId']].forEach(([a, id]) => {
+        if (t[a] !== '자산') return;
+        const s = m[t[id]] || (m[t[id]] = { id: t[id], n: 0, last: t.date });
+        s.n++; if (t.date > s.last) s.last = t.date;
+      });
+    });
+    return Object.values(m).sort((a, b) => b.n - a.n);
+  }
+
+  // 현재 금액 = 가장 최근 잔액(평가액) 기록 + 그 날짜 이후 입출금
+  //  snaps: [{date, value}] (기록일 거래까지 반영된 금액)
+  function assetValue(txs, acc, snaps) {
+    if (!snaps || !snaps.length) return null;
+    const snap = snaps.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
+    let after = 0;
+    txs.forEach(t => { if (t.date > snap.date) after += assetFlow(t, acc); });
+    return { value: snap.value + after, snap, after };
+  }
+
+  /* ---------- 1:2:7 예산 (저금 : 빚상환 : 소비) ---------- */
+
+  // 기준 수입 = 월급·급여·상여·배당·이자 (기타수익·투자매도수익처럼 불규칙한 수입은 '기타수입'으로 따로)
+  const isBaseIncome = cat => /월급|급여|상여|배당|이자/.test(cat);
+
+  // 연도별 1:2:7 실적
+  //  savingAccs: 저금으로 보는 계좌(자산 분류가 '저축'·'투자'), loanKeys: 장기 대출 키, ext: 외부자금 표시
+  //  · 저금 = 다른 계좌 → 저금 계좌 입금 − 저금 계좌 → 다른 곳 인출 (순저금)
+  //           이자처럼 저금 계좌로 바로 들어온 수입, 저금 계좌끼리 이동은 빼서 중복을 막음
+  //  · 빚상환 = 장기 대출 원금 상환 − 외부자금 (이자는 소비에 포함)
+  //  · 소비 = 지출 전체 + 선지출(육아·자동차 정액이체)
+  function ratio127(txs, savingAccs, loanKeys, ext) {
+    const years = yearsOf(txs);
+    const R = { base: {}, otherInc: {}, saveIn: {}, saveOut: {}, save: {}, debt: {}, spend: {} };
+    const add = (o, y, v) => { o[y] = (o[y] || 0) + v; };
+    const isSav = (acc, id) => acc === '자산' && savingAccs.includes(id);
+    txs.forEach(t => {
+      if (t.type === 'exOpening' || t.type === 'exZero') return;
+      if (t.type === 'income') add(isBaseIncome(t.cat) ? R.base : R.otherInc, t.y, t.money);
+      if (t.type === 'expense' || t.type === 'exPrepaid') add(R.spend, t.y, t.money);
+      if (t.type === 'loanRepay' && loanKeys.includes(t.loanKey)) add(R.debt, t.y, t.money - extAmt(t, ext));
+      const inL = isSav(t.lAcc, t.lId), inR = isSav(t.rAcc, t.rId);
+      if (inL && !inR && t.rAcc !== '수익') add(R.saveIn, t.y, t.money);
+      if (inR && !inL) add(R.saveOut, t.y, t.money);
+    });
+    years.forEach(y => { R.save[y] = (R.saveIn[y] || 0) - (R.saveOut[y] || 0); });
+    return { years, R };
+  }
+
+  /* ---------- 8단계: 백업 / 복원 ---------- */
+
+  const BACKUP_STORES = ['budget', 'incBudget', 'loans', 'extFunds', 'assets'];   // 직접 입력한 값이 들어 있는 서랍
+
+  // 백업 파일 내용 만들기: data = {budget: {...}, loans: {...}, ...}, txs(선택)
+  function buildBackup(data, txs, uploadInfo, now) {
+    const out = { app: 'gagyebu', version: 1, exportedAt: now, stores: {} };
+    BACKUP_STORES.forEach(s => { out.stores[s] = data[s] || {}; });
+    if (txs) {
+      // 이름표(sig)는 복원할 때 다시 만들기 때문에 빼서 크기를 줄임
+      out.txs = txs.map(({ sig, ...t }) => t);
+      out.uploadInfo = uploadInfo || null;
+    }
+    return out;
+  }
+
+  // 복원할 파일이 이 앱의 백업인지 검사하고 요약 반환
+  function checkBackup(obj) {
+    if (!obj || obj.app !== 'gagyebu' || !obj.stores) throw new Error('이 앱에서 만든 백업 파일이 아닙니다.');
+    if (obj.version > 1) throw new Error('더 새로운 버전의 앱에서 만든 백업입니다. 앱을 업데이트하세요.');
+    const cnt = s => Object.keys(obj.stores[s] || {}).length;
+    return {
+      exportedAt: obj.exportedAt, budgets: cnt('budget'), incBudgets: cnt('incBudget'), loans: cnt('loans'), extFunds: cnt('extFunds'), assets: cnt('assets'),
+      txs: Array.isArray(obj.txs) ? obj.txs.length : 0
+    };
+  }
+
+  /* ---------- 9단계: PIN 잠금용 해시(SHA-256) ---------- */
+  // 비밀번호를 그대로 저장하지 않고, 되돌릴 수 없는 '지문'(해시)으로 바꿔서 저장합니다.
+  function sha256(str) {
+    const ror = (x, n) => (x >>> n) | (x << (32 - n));
+    const K = [], H = [];
+    const frac = x => ((x - Math.floor(x)) * 0x100000000) | 0;
+    for (let n = 2, c = 0; c < 64; n++) {        // 소수의 제곱근·세제곱근으로 상수 만들기
+      let prime = true;
+      for (let i = 2; i * i <= n; i++) if (n % i === 0) { prime = false; break; }
+      if (!prime) continue;
+      if (c < 8) H[c] = frac(Math.pow(n, 1 / 2));
+      K[c++] = frac(Math.pow(n, 1 / 3));
+    }
+    const bytes = new TextEncoder().encode(str);
+    const l = bytes.length, total = Math.ceil((l + 9) / 64) * 64;
+    const m = new Uint8Array(total); m.set(bytes); m[l] = 0x80;
+    const dv = new DataView(m.buffer);
+    dv.setUint32(total - 8, Math.floor(l * 8 / 0x100000000)); dv.setUint32(total - 4, (l * 8) >>> 0);
+    let h = H.slice();
+    const w = new Array(64);
+    for (let off = 0; off < total; off += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4) | 0;
+      for (let i = 16; i < 64; i++) {
+        const s0 = ror(w[i - 15], 7) ^ ror(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = ror(w[i - 2], 17) ^ ror(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, hh] = h;
+      for (let i = 0; i < 64; i++) {
+        const t1 = (hh + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+        const t2 = ((ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h = [h[0] + a, h[1] + b, h[2] + c, h[3] + d, h[4] + e, h[5] + f, h[6] + g, h[7] + hh].map(x => x | 0);
+    }
+    return h.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+  // PIN 해시: 임의의 소금값(salt)을 붙여 2,000번 반복 (같은 PIN이라도 기기마다 다른 값)
+  function hashPin(pin, salt) {
+    let x = `${salt}:${pin}`;
+    for (let i = 0; i < 2000; i++) x = sha256(x);
+    return x;
+  }
+
+  // 누적 합계로 바꾸기: [10, 20, 5] → [10, 30, 35]
+  function cumulate(arr) {
+    let s = 0;
+    return arr.map(v => (v === null ? null : (s += v)));
+  }
+
+  // 증감 계산 (비교 대상이 0이면 증감률 없음)
+  function change(cur, prev) {
+    cur = cur || 0; prev = prev || 0;
+    return { diff: cur - prev, pct: prev ? (cur - prev) / Math.abs(prev) * 100 : null };
+  }
+
+  return { TYPE_LABELS, EXCLUDED_CATS, decodeBytes, parseTable, subOf, classify, processFile, summarize, expenseByCatYear, subCountByCat,
+           latestDate, yearsOf, inPeriod, yearSummary, expensePivot, monthlyBy, monthlyExpense, cumulate, change,
+           subStats, combineStats, sortSubs, daysInYear, dayOfYear, elapsedRate, budgetStatus, projectYearEnd,
+           normItem, loanTxs, balanceAt, repaidByYear, interestByYear, interestOptions, guessInterest, loanCandidates, allLoanKeys,
+           shortTermList, rateAt, addMonths, repayLevel, forecastPayoff,
+           ensureSigs, extAmt, capacity, recentPace, paceYear,
+           ASSET_GROUPS, guessGroup, assetFlow, assetAccounts, assetValue,
+           BACKUP_STORES, buildBackup, checkBackup, isBaseIncome, ratio127, sha256, hashPin };
+})();
+/* CORE-END */
+
+
+/* =====================================================================
+   [2] 저장 부분 (휴대폰 안의 데이터베이스, IndexedDB)
+   - 서랍(store) 이름: tx=거래내역, meta=업로드 정보 등
+   - 뒤 단계에서 쓸 서랍(예산·대출·금리·계획·외부자금·자산)도 미리 만들어 둡니다.
+   ===================================================================== */
+const DB = (() => {
+  // VERSION 2: 수입 예산 서랍(incBudget) 추가 — 버전을 올리면 기존 데이터는 그대로 두고 새 서랍만 만들어짐
+  const NAME = 'gagyebu', VERSION = 2;
+  const STORES = ['tx', 'meta', 'budget', 'loans', 'rates', 'plans', 'extFunds', 'assets', 'incBudget'];
+  let dbPromise = null;
+
+  function open() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(NAME, VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        STORES.forEach(s => {
+          if (db.objectStoreNames.contains(s)) return;
+          if (s === 'tx') db.createObjectStore(s, { autoIncrement: true });
+          else db.createObjectStore(s); // 직접 이름(key)을 붙여 저장
+        });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return dbPromise;
+  }
+
+  // 거래내역 전체 교체: 기존 거래를 모두 지우고 새로 저장 (다른 서랍은 그대로)
+  async function replaceAllTx(txs, info) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tr = db.transaction(['tx', 'meta'], 'readwrite');
+      const store = tr.objectStore('tx');
+      store.clear();
+      txs.forEach(t => store.add(t));
+      tr.objectStore('meta').put(info, 'uploadInfo');
+      tr.oncomplete = () => resolve();
+      tr.onerror = () => reject(tr.error);
+    });
+  }
+
+  async function getAllTx() {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction('tx').objectStore('tx').getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function getMeta(key) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction('meta').objectStore('meta').get(key);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  // 4단계부터 쓰는 일반 저장/읽기: put(서랍, 이름, 값), del(서랍, 이름), getAllMap(서랍) → {이름: 값}
+  async function put(store, key, val) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tr = db.transaction(store, 'readwrite');
+      tr.objectStore(store).put(val, key);
+      tr.oncomplete = () => resolve();
+      tr.onerror = () => reject(tr.error);
+    });
+  }
+  async function del(store, key) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tr = db.transaction(store, 'readwrite');
+      tr.objectStore(store).delete(key);
+      tr.oncomplete = () => resolve();
+      tr.onerror = () => reject(tr.error);
+    });
+  }
+  async function getAllMap(store) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const out = {};
+      const req = db.transaction(store).objectStore(store).openCursor();
+      req.onsuccess = () => {
+        const c = req.result;
+        if (c) { out[c.key] = c.value; c.continue(); } else resolve(out);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  // 8단계: 서랍 내용을 통째로 바꾸기 (복원용) / 모든 서랍 비우기 (전체 삭제용)
+  async function replaceStore(store, map) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tr = db.transaction(store, 'readwrite');
+      const os = tr.objectStore(store);
+      os.clear();
+      Object.entries(map || {}).forEach(([k, v]) => os.put(v, k));
+      tr.oncomplete = () => resolve();
+      tr.onerror = () => reject(tr.error);
+    });
+  }
+  async function clearAll() {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tr = db.transaction(STORES, 'readwrite');
+      STORES.forEach(s => tr.objectStore(s).clear());
+      tr.oncomplete = () => resolve();
+      tr.onerror = () => reject(tr.error);
+    });
+  }
+  async function putMeta(key, val) { return put('meta', key, val); }
+
+  return { replaceAllTx, getAllTx, getMeta, putMeta, put, del, getAllMap, replaceStore, clearAll };
+})();
+
+
+/* =====================================================================
+   [3] 화면 부분
+   ===================================================================== */
+const app = document.getElementById('app');
+const state = {
+  tab: 'home', txs: [], pending: null,  // pending = 업로드 대기 중인 파일 결과
+  yearMode: 'full',     // 연도비교 기간: 'full'(연간 전체) / 'same'(같은 기간)
+  flow: 'expense',      // 연도비교·소분류: 'expense'(지출) / 'income'(수입)
+  chartView: 'cum',     // 'cum'(누적, 기본) / 'month'(월별)
+  showMonthTable: false,// 월별 표 펼침 여부
+  // --- 3단계: 소분류 분석 ---
+  subCat: null,         // 지금 보고 있는 대분류 (null이면 연도비교 첫 화면)
+  subSel: [],           // 선택한 소분류 이름 (선택 순서대로, 최대 8개)
+  subColor: {},         // 소분류 이름 → 색 번호(1~8), 선택을 풀어도 남은 소분류 색은 그대로
+  subSearch: '',        // 검색어
+  subSort: 'amount',    // 'amount' / 'count' / 'name'
+  subShowAll: false,    // 상위 20개 이후 더 보기
+  subSum: false,        // 선택한 소분류를 합계 하나로 보기
+  subMetric: 'amount',  // 'amount'(금액) / 'count'(건수) / 'avg'(건당 평균)
+  txView: null,         // 거래 목록으로 볼 칸 {si: 줄 번호 또는 'all', y: 연도}
+  // --- 4단계: 예산 ---
+  budgets: {},          // 연도별 예산 {"2026": {대분류: 원}, …}
+  budgetYear: null,     // 보고 있는 연도 (null = 마지막 거래 연도)
+  budgetEdit: false,    // 입력 화면 여부
+  // --- 5단계: 대출 ---
+  loans: {},            // 등록한 장기 대출 {id: 대출정보}
+  loanId: null,         // 상세 화면으로 보고 있는 대출
+  loanForm: null,       // 등록/수정 폼 {id(수정 시), key, name, interestKey}
+  planEdit: false,      // 연도별 계획 입력 중
+  showShortAll: false,  // 단기 차입 전체 보기
+  showRepayList: false, // 상환 내역 펼치기
+  loanYear: null,       // 대출 현황 연도 (null = 마지막 거래 연도)
+  // --- 6단계: 외부자금 / 상환능력 ---
+  extFunds: {},         // {거래 이름표(sig): {amount, source}}
+  extEdit: null,        // 외부자금 입력 중인 거래 이름표
+  includePrepaid: true, // 상환 여력 계산에 선지출 포함
+  // --- 7단계: 자산 / AI 상담 ---
+  assets: {},           // {계좌: {group, snaps: [{date, value}]}}
+  assetEdit: null,      // 펼쳐서 수정 중인 계좌
+  ai: null,             // AI 상담 설정 {type, inc: {자료: true/false}, extra}
+  // --- 8단계: 백업 ---
+  lastBackup: null,     // 마지막 백업 "YYYYMMDD HH:MM"
+  backupIncludeTx: true,// 백업에 거래내역 포함
+  restorePending: null, // 복원 대기 {obj, info, fileName}
+  restoreError: null,
+  // --- 수정본 2: 알림 확인, 1:2:7 ---
+  dismissed: {},        // 확인한 알림 {id: sig}
+  showHiddenAlerts: false,
+  incBudgets: {},       // 연도별 수입 예산 {cats: {대분류: 원}, ratio: [저금, 빚상환, 소비]}
+  budgetPart: 'expense' // 예산 탭 아래쪽: 'expense'(지출 예산) / 'income'(수입 예산)
+};
+const MAX_SEL = 8;
+
+// 숫자 표시 도우미
+const won = v => Math.round(v).toLocaleString('ko-KR') + '원';
+const man = v => Math.round(v / 10000).toLocaleString('ko-KR');           // 만원 단위
+const fmtDate = d => d ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6, 8)}` : '-';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const TITLES = { home: '홈', years: '연도비교', budget: '예산', loan: '대출', asset: '자산·AI', settings: '설정' };
+
+function go(tab) {
+  state.tab = tab;
+  state.subCat = null;
+  state.loanId = null; state.loanForm = null; state.planEdit = false;
+  document.getElementById('pageTitle').textContent = TITLES[tab];
+  document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  render();
+  window.scrollTo(0, 0);
+}
+
+function render() {
+  const pages = { home: renderHome, years: renderYears, budget: renderBudget,
+                  loan: renderLoan, asset: renderAsset, settings: renderSettings };
+  const inSub = state.tab === 'years' && state.subCat;
+  const loanTitle = state.tab === 'loan' && (state.loanForm ? (state.loanForm.id ? '대출 정보 수정' : '대출 등록')
+                    : state.loanId && state.loans[state.loanId] ? state.loans[state.loanId].name : null);
+  document.getElementById('pageTitle').textContent = inSub ? '소분류 분석' : (loanTitle || TITLES[state.tab]);
+  app.innerHTML = inSub ? renderSub() : pages[state.tab]();
+  bindEvents();
+}
+
+// 데이터가 없을 때 공통 안내
+function renderNoData() {
+  return `<div class="card"><h2>거래내역이 없습니다</h2>
+    <p class="muted">오른쪽 위 ⚙️ 설정에서 가계부 파일을 올려주세요.</p>
+    <button class="btn" data-go="settings">파일 올리러 가기</button></div>`;
+}
+
+// 기준 정보: 마지막 거래일, 같은 기간 기준일(월일), 마지막 연도
+function periodInfo() {
+  const last = Core.latestDate(state.txs);
+  return { last, cutoff: last.slice(4), lastY: last.slice(0, 4), lastM: Number(last.slice(4, 6)) };
+}
+const mmdd = d => `${Number(d.slice(0, 2))}.${Number(d.slice(2, 4))}`;   // "1213" → "12.13"
+
+// 증감 표시 칸: higherIsGood=true면 늘어날 때 초록, false(지출)면 늘어날 때 빨강
+function chgCell(cur, prev, higherIsGood, asAmount) {
+  const c = Core.change(cur, prev);
+  if (!asAmount && c.pct === null) return '<td class="muted">-</td>';
+  const up = c.diff > 0;
+  if (c.diff === 0) return '<td class="muted">0</td>';
+  const cls = (up === higherIsGood) ? 'good' : 'bad';
+  const txt = asAmount ? `${up ? '+' : ''}${man(c.diff)}` : `${up ? '▲' : '▼'}${Math.abs(c.pct).toFixed(0)}%`;
+  return `<td class="${cls}">${txt}</td>`;
+}
+
+// 두 날짜("YYYYMMDD") 사이 일수
+const daysBetween = (a, b) => Math.round((Date.UTC(+b.slice(0, 4), +b.slice(4, 6) - 1, +b.slice(6, 8)) -
+                                          Date.UTC(+a.slice(0, 4), +a.slice(4, 6) - 1, +a.slice(6, 8))) / 864e5);
+
+// 두 날짜 사이 개월 수 (끝 날짜의 일이 시작 일보다 앞이면 한 달 덜 침)
+const monthsBetween = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(4, 6) - +a.slice(4, 6)) - (b.slice(6) < a.slice(6) ? 1 : 0);
+
+// 홈 알림 목록: [{id, sig, icon, text, go}]
+//  id = 알림 종류, sig = 알림 내용의 '서명'. [확인]을 누르면 그때의 sig를 기억하고,
+//  sig가 바뀌면(초과 항목이 늘거나, 다음 금리 확인 시기가 오면) 다시 나타납니다.
+function homeAlerts() {
+  const { last, lastY } = periodInfo();
+  const today = todayStr();
+  const out = [];
+  const age = daysBetween(last, today);
+  if (age > 30) out.push({ id: 'stale', sig: last, icon: '📂', text: `거래내역이 ${age}일 전까지만 있습니다. 새 파일을 올려주세요.`, go: 'settings' });
+
+  const loans = Object.values(state.loans).map(L => ({ L, ...loanInfo(L) }));
+  loans.filter(x => x.rateDue).forEach(x => out.push({
+    id: 'rate:' + x.L.key, sig: `${x.rateNow.from}|${Math.floor(monthsBetween(x.rateNow.from, today) / 3)}`,
+    icon: '🏦', text: `${x.L.name}: 마지막 금리 입력 후 3개월이 지났습니다. 금리를 확인하세요.`, go: 'loan' }));
+  loans.filter(x => !x.fc.year).forEach(x => out.push({
+    id: 'plan:' + x.L.key, sig: `${x.fc.stopY}|${Math.round(x.fc.short / 1e6)}`,
+    icon: '🏦', text: `${x.L.name}: 상환계획이 모자라 완료 연도를 계산할 수 없습니다.`, go: 'loan' }));
+  const regKeys = loans.map(x => x.L.key);
+  const shortOpen = Core.shortTermList(state.txs, [...regKeys, ...Core.loanCandidates(state.txs)]).filter(s => s.out > 0);
+  if (shortOpen.length) out.push({ id: 'short', sig: shortOpen.map(s => s.key).join(','),
+    icon: '💸', text: `미상환 단기 차입 ${shortOpen.length}건 (${shortOpen.map(s => s.key).join(', ')})`, go: 'loan' });
+
+  const b = state.budgets[lastY];
+  if (b) {
+    const el = Core.elapsedRate(lastY, last);
+    const { cats } = Core.expensePivot(state.txs, 'full');
+    const over = Object.keys(b).filter(c => Core.budgetStatus((cats[c] || {})[lastY] || 0, b[c], el).level === 'over');
+    if (over.length) out.push({ id: 'over:' + lastY, sig: over.slice().sort().join(','),
+      icon: '🎯', text: `예산 초과 ${over.length}개: ${over.join(', ')}`, go: 'budget' });
+  }
+  const nextY = String(Number(lastY) + 1);
+  if (last.slice(4, 6) >= '11' && !state.budgets[nextY]) out.push({ id: 'next', sig: nextY, icon: '🎯', text: `${nextY}년 예산을 미리 세워 보세요.`, go: 'budget' });
+
+  const stale = assetRows().filter(r => r.group === '투자' && r.v && Core.addMonths(r.v.snap.date, 1) < today);
+  if (stale.length) out.push({ id: 'invest', sig: stale.map(r => r.id + r.v.snap.date).join(',') + '|' + today.slice(0, 6),
+    icon: '📈', text: `투자 평가액 갱신이 필요합니다: ${stale.map(r => r.id).join(', ')}`, go: 'asset' });
+
+  const hasInput = ['budgets', 'incBudgets', 'loans', 'extFunds', 'assets'].some(k => Object.keys(state[k] || {}).length);
+  if (hasInput && (!state.lastBackup || daysBetween(state.lastBackup.slice(0, 8), today) > 30)) {
+    out.push({ id: 'backup', sig: (state.lastBackup || 'none') + '|' + today.slice(0, 6),   // 확인해도 다음 달에 다시
+      icon: '💾', text: state.lastBackup ? `마지막 백업 후 30일이 지났습니다. 백업하세요.` : '직접 입력한 대출·예산·자산 정보를 아직 백업하지 않았습니다.', go: 'settings' });
+  }
+  return out;
+}
+
+/* ----- 리포트 스타일 공통 부품 (연도비교·홈·예산·대출에서 함께 사용) ----- */
+const wonFull = v => Math.round(v).toLocaleString('ko-KR');
+// 섹션 제목: 검정 굵은 밑줄 + 오른쪽 보조 글
+const rptHead = (title, right = '') => `<div class="rpt-head"><h2>${title}</h2>${right ? `<span class="muted">${right}</span>` : ''}</div>`;
+// 큰 숫자 카드: 위 작은 설명 / 큰 숫자 / 한 줄 요약 / 추가 내용
+function heroHtml(label, numText, unit, summary, cls, extra = '') {
+  return `<div class="card"><div class="muted" style="font-size:13px">${label}</div>
+    <div class="hero-num">${numText}<span>${unit}</span></div>
+    ${summary ? `<div class="${cls || ''}" style="font-size:14px">${summary}</div>` : ''}${extra}</div>`;
+}
+// 도넛 그래프: segs = [{v: 값, color, attr: 누를 때 쓸 속성}], 가운데 두 줄 글
+function donutSVG(segs, top, bottom, label) {
+  const pos = segs.filter(x => x.v > 0);
+  const tot = pos.reduce((s, x) => s + x.v, 0) || 1;
+  let off = 0, g = '';
+  pos.forEach(x => {
+    const p = x.v / tot * 100, len = Math.max(p - 0.6, 0.1);
+    g += `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${x.color}" stroke-width="6" pathLength="100"
+      stroke-dasharray="${len} ${100 - len}" stroke-dashoffset="${25 - off}" ${x.attr || ''}/>`;
+    off += p;
+  });
+  return `<svg class="donut" viewBox="0 0 42 42" role="img" aria-label="${label}">
+    <circle cx="21" cy="21" r="15.9" fill="none" stroke="#f0f0f0" stroke-width="6"/>${g}
+    <text x="21" y="19.6" text-anchor="middle" font-size="2.6" fill="#777">${top}</text>
+    <text x="21" y="24.4" text-anchor="middle" font-size="3.6" font-weight="600" fill="#111">${bottom}</text></svg>`;
+}
+// "작년 같은 기간보다 ○만원 (○%) 늘었어요"
+function changeSentence(cur, prev) {
+  if (!prev) return '';
+  const d = cur - prev;
+  if (Math.round(d / 1e4) === 0) return '작년 같은 기간과 비슷해요';
+  return `작년 같은 기간보다 ${man(Math.abs(d))}만원 (${Math.abs(d / prev * 100).toFixed(0)}%) ${d > 0 ? '늘었어요' : '줄었어요'}`;
+}
+
+// ----- 홈 대시보드 -----
+function renderHome() {
+  if (!state.txs.length) return renderNoData();
+  const { last, cutoff, lastY } = periodInfo();
+  const prevY = String(Number(lastY) - 1);
+  const { rows } = Core.yearSummary(state.txs, 'same', cutoff);
+  const more = (tab, label = '자세히') => `<button class="link-btn" data-go="${tab}" style="padding:0;font-size:13px">${label} ›</button>`;
+  const chg = (key, good) => {
+    const c = Core.change(rows[key][lastY], rows[key][prevY]);
+    if (c.pct === null || c.diff === 0) return '';
+    const up = c.diff > 0;
+    return `<span class="${up === good ? 'good' : 'bad'}" style="font-size:12px"> ${up ? '▲' : '▼'}${Math.abs(c.pct).toFixed(0)}%</span>`;
+  };
+
+  // ① 올해 지출 큰 금액 + 한 줄 요약 + 수입·수지
+  const exp = rows.expense[lastY] || 0, expP = rows.expense[prevY] || 0;
+  let html = heroHtml(`${lastY}년 총 지출 (1.1~${mmdd(cutoff)})`, wonFull(exp), '원', changeSentence(exp, expP), exp > expP ? 'bad' : 'good',
+    `<div class="hero-sub">
+       <div><span class="muted">수입</span><b>${man(rows.income[lastY] || 0)}만원</b>${chg('income', true)}</div>
+       <div><span class="muted">수지</span><b>${man(rows.net[lastY] || 0)}만원</b>${chg('net', true)}</div>
+     </div><div style="text-align:right;margin-top:8px">${more('years', '연도비교')}</div>`);
+
+  // ② 확인할 일
+  const all = homeAlerts();
+  const dm = state.dismissed || {};
+  const alerts = all.filter(a => dm[a.id] !== a.sig);
+  const hidden = all.filter(a => dm[a.id] === a.sig);
+  const arow = (a, isHidden) => `<div class="alert-row ${isHidden ? 'alert-hidden' : ''}">
+      <span>${a.icon}</span><span data-go="${a.go}">${esc(a.text)} <span class="muted">›</span></span>
+      <button class="alert-btn" data-${isHidden ? 'undismiss' : 'dismiss'}="${esc(a.id)}">${isHidden ? '다시 표시' : '확인'}</button></div>`;
+  html += `<div class="card">${rptHead('확인할 일', alerts.length ? `${alerts.length}건` : '')}
+    ${alerts.length ? alerts.map(a => arow(a, false)).join('') : '<p class="muted" style="margin:2px 0 4px">✅ 지금 확인할 일이 없어요.</p>'}
+    ${hidden.length ? `<button class="more-btn" id="btnShowHidden">${state.showHiddenAlerts ? '숨긴 알림 닫기 ▴' : `숨긴 알림 ${hidden.length}개 보기 ▾`}</button>
+      ${state.showHiddenAlerts ? hidden.map(a => arow(a, true)).join('') : ''}` : ''}
+  </div>`;
+  state.alertCache = all;
+
+  // ③ 예산
+  const b = state.budgets[lastY];
+  if (b) {
+    const el = Core.elapsedRate(lastY, last);
+    const { cats } = Core.expensePivot(state.txs, 'full');
+    const items = Object.keys(b).map(c => ({ c, s: (cats[c] || {})[lastY] || 0, b: b[c] }))
+      .map(x => ({ ...x, st: Core.budgetStatus(x.s, x.b, el) }));
+    const totB = items.reduce((s, x) => s + x.b, 0), totS = items.reduce((s, x) => s + x.s, 0);
+    const tot = Core.budgetStatus(totS, totB, el), TL = LEVELS[tot.level];
+    const risky = items.filter(x => x.st.level !== 'ok').sort((p, q) => q.st.rate - p.st.rate).slice(0, 3);
+    html += `<div class="card">${rptHead(`${lastY}년 예산`, more('budget'))}
+      <div class="bud-top"><span class="big-pct ${TL.cls}">${pct(tot.rate)}</span><span class="badge ${TL.cls}">${TL.icon} ${TL.label}</span></div>
+      <div class="muted" style="font-size:13px">집행률 · 경과율 ${pct(el)} · 실적 ${man(totS)} / 예산 ${man(totB)}만원</div>
+      ${budgetBar(tot.rate, el, tot.level, el >= 1)}
+      ${risky.length ? risky.map(x => `<div class="cat-row" data-go="budget"><span class="dot ${LEVELS[x.st.level].cls}" style="background:var(--lv)"></span>
+        <span class="nm">${esc(x.c)}</span><span class="amt">${man(x.s)}만</span><span class="chg ${x.st.level === 'over' ? 'bad' : ''}">${pct(x.st.rate)}</span></div>`).join('') : ''}
+    </div>`;
+  } else {
+    html += `<div class="card">${rptHead(`${lastY}년 예산`, more('budget', '입력하기'))}<p class="muted" style="margin:0">아직 예산을 입력하지 않았어요.</p></div>`;
+  }
+
+  // ④ 대출
+  const loans = Object.values(state.loans).map(L => ({ L, ...loanInfo(L) }));
+  if (loans.length) {
+    const bal = loans.reduce((s, x) => s + x.balNow, 0);
+    const act = loans.reduce((s, x) => s + x.actualCur, 0);
+    const planned = loans.filter(x => x.plans[lastY] != null);
+    const planSum = planned.reduce((s, x) => s + x.plans[lastY], 0);
+    const actPlanned = planned.reduce((s, x) => s + x.actualCur, 0);
+    html += `<div class="card">${rptHead(`대출 ${loans.length}건`, more('loan'))}
+      <div class="hero-num sm">${korMoney(bal)}</div>
+      <div class="muted" style="font-size:13px">잔액 합계 · 올해 원금 ${man(act)}만원 상환${planSum ? ` (목표의 ${pct(actPlanned / planSum)})` : ''}</div>
+      ${loans.sort((p, q) => q.balNow - p.balNow).map((x, i) => `<div class="cat-row" data-go="loan"><span class="dot" style="background:${CAT_COLORS[i % 5]}"></span>
+        <span class="nm">${esc(x.L.name)}</span><span class="amt wide">${shortMoney(x.balNow)}</span><span class="chg" style="width:70px">${x.fc.year ? x.fc.year + '년' : '계획 부족'}</span></div>`).join('')}
+    </div>`;
+  }
+
+  // ⑤ 순자산
+  const S = assetSummary();
+  if (Object.keys(S.byGroup).length) {
+    html += `<div class="card">${rptHead('순자산', more('asset'))}
+      <div class="hero-num sm ${S.net < 0 ? 'bad' : ''}">${korMoney(S.net)}</div>
+      <div class="cat-row" style="cursor:default"><span class="nm">총자산</span><span class="amt wide">${shortMoney(S.totAsset)}</span></div>
+      <div class="cat-row" style="cursor:default"><span class="nm">대출</span><span class="amt wide bad">−${shortMoney(S.loanBal + S.shortOut)}</span></div>
+      ${S.missing.length ? `<p class="muted" style="font-size:12px;margin:6px 0 0">잔액 미입력 계좌 ${S.missing.length}개 제외</p>` : ''}
+    </div>`;
+  }
+  html += `<p class="muted" style="text-align:center;font-size:12px">거래내역 ${fmtDate(last)}까지 반영</p>`;
+  return html;
+}
+
+// ----- 연도비교 -----
+function renderYears() {
+  if (!state.txs.length) return renderNoData();
+  const { last, cutoff, lastY } = periodInfo();
+  const mode = state.yearMode;
+  const isFullYear = cutoff === '1231';
+  const { years, rows } = Core.yearSummary(state.txs, mode, cutoff);
+  const curY = years[years.length - 1], prevY = years[years.length - 2];
+  // 전년비는 보기와 상관없이 항상 '같은 기간'끼리 비교 (진행 중인 올해 vs 작년 전체를 비교하지 않도록)
+  const same = Core.yearSummary(state.txs, 'same', cutoff).rows;
+  // 연간 전체 보기에서 마지막 연도가 아직 안 끝났으면 * 표시
+  const yh = y => (mode === 'full' && y === lastY && !isFullYear) ? `${y}<span class="yr-star">*</span>` : y;
+  const head = yearHead(years, yh);
+  const flow = state.flow, isInc = flow === 'income', flowName = isInc ? '수입' : '지출';
+  const footnote = mode === 'full'
+    ? (isFullYear ? '' : `<p class="muted" style="margin:6px 0 0">* ${lastY}년은 ${mmdd(cutoff)}까지의 실적입니다. 전년비는 작년 같은 기간(1.1~${mmdd(cutoff)})과 비교한 값입니다.</p>`)
+    : `<p class="muted" style="margin:6px 0 0">모든 연도를 1.1 ~ ${mmdd(cutoff)} 기간으로 맞춰 비교합니다.</p>`;
+
+  // 표 1: 수입·지출
+  const sumRow = (label, key, higherIsGood, strong, asAmount) =>
+    `<tr class="${strong ? 'strong' : ''}"><td>${label}</td>
+     ${yearCells(years, y => `<td>${man(rows[key][y] || 0)}</td>`, chgCell(same[key][curY], same[key][prevY], higherIsGood, asAmount))}</tr>`;
+
+  // 표 2: 대분류 (최근 연도 금액이 큰 순서) — 지출/수입 전환
+  const { cats } = Core.expensePivot(state.txs, mode, cutoff, flow);
+  const sameCats = Core.expensePivot(state.txs, 'same', cutoff, flow).cats;
+  const catNames = Object.keys(cats).sort((a, b) => (cats[b][curY] || 0) - (cats[a][curY] || 0));
+  const total = (y, src = cats) => catNames.reduce((s, c) => s + ((src[c] || {})[y] || 0), 0);
+  const sc = c => sameCats[c] || {};
+
+  const flowSeg = `
+  <div class="seg" style="margin-bottom:8px">
+    <button data-flow="expense" class="${flow === 'expense' ? 'on' : ''}">💳 지출</button>
+    <button data-flow="income" class="${flow === 'income' ? 'on' : ''}">💰 수입</button>
+    <button data-flow="dash" class="${flow === 'dash' ? 'on' : ''}">📊 대시보드</button>
+  </div>
+  <div class="seg" style="margin-bottom:12px">
+    <button data-mode="full" class="${mode === 'full' ? 'on' : ''}">연간 전체</button>
+    <button data-mode="same" class="${mode === 'same' ? 'on' : ''}">같은 기간 (1.1~${mmdd(cutoff)})</button>
+  </div>`;
+
+  // ----- 대시보드: 연도별 수입·지출 + 그래프 + 1:2:7 실적 -----
+  if (flow === 'dash') {
+    const ys = years.slice().reverse();
+    const barSeries = [
+      { name: '수입', color: 'var(--s1)', st: { byYear: Object.fromEntries(years.map(y => [y, { sum: rows.income[y] || 0, n: 0 }])) } },
+      { name: '지출', color: 'var(--s2)', st: { byYear: Object.fromEntries(years.map(y => [y, { sum: rows.expense[y] || 0, n: 0 }])) } }
+    ];
+    state.barSeries = barSeries; state.barM = METRICS.amount;
+    return flowSeg + `
+  <div class="card">
+    <h2>연도별 수입·지출 <span class="muted">(만원)</span></h2>
+    <div class="table-wrap"><table>
+      <thead>${head}</thead>
+      <tbody>
+        ${sumRow('근로소득', 'work', true)}
+        ${sumRow('기타수입', 'otherIncome', true)}
+        ${sumRow('수입 합계', 'income', true, true)}
+        ${sumRow('지출', 'expense', false, true)}
+        ${sumRow('수지', 'net', true, true, true)}
+        <tr><td>저축률 <span class="muted" style="font-size:11px">(수지÷수입)</span></td>
+          ${yearCells(years, y => `<td>${rows.income[y] ? pct(rows.net[y] / rows.income[y]) : '-'}</td>`, '<td></td>')}</tr>
+      </tbody>
+    </table></div>
+    ${footnote}
+    <p class="muted" style="margin:4px 0 0;font-size:12px">지출에는 선지출(육아·자동차 정액이체)이 빠져 있습니다.</p>
+  </div>
+  <div class="card viz">
+    <h2>수입 vs 지출 <span class="muted">(만원)</span></h2>
+    <p class="muted" style="margin:0 0 4px;font-size:12px">막대를 누르면 그 연도의 값이 나옵니다</p>
+    <div class="chart-wrap">${barChartSVG(barSeries, years, METRICS.amount)}<div class="chart-tip" id="barTip"></div></div>
+    <div class="legend">${barSeries.map(s => `<span><span class="sw" style="background:${s.color}"></span> ${s.name}</span>`).join('')}</div>
+  </div>
+  ${render127Table(ys, lastY, cutoff)}`;
+  }
+
+  // 기존 대분류 숫자표 ('표로 보기'를 눌렀을 때만)
+  const catTable = `<div class="table-wrap" style="margin-top:8px"><table>
+      <thead>${head}</thead>
+      <tbody>
+        ${catNames.map(c => `<tr class="click" data-cat="${esc(c)}"><td>${esc(c)} <span class="muted">›</span></td>
+          ${yearCells(years, y => `<td>${man(cats[c][y] || 0)}</td>`, chgCell(sc(c)[curY], sc(c)[prevY], isInc))}</tr>`).join('')}
+        <tr class="total"><td>${flowName} 합계</td>
+          ${yearCells(years, y => `<td>${man(total(y))}</td>`, chgCell(total(curY, sameCats), total(prevY, sameCats), isInc))}</tr>
+      </tbody>
+    </table></div>`;
+
+  // ① 큰 총액 + 한 줄 요약 (전년 같은 기간과 비교)
+  const curTot = total(curY), sameCur = total(curY, sameCats), samePrev = total(prevY, sameCats);
+  const diff = sameCur - samePrev, up = diff > 0;
+  const summary = !samePrev ? '' : diff === 0 ? '작년 같은 기간과 같아요'
+    : `작년 같은 기간보다 ${man(Math.abs(diff))}만원 (${Math.abs(diff / samePrev * 100).toFixed(0)}%) ${up ? '늘었어요' : '줄었어요'}`;
+  const hero = `
+  <div class="card">
+    <div class="muted" style="font-size:13px">${curY}년 총 ${flowName}${mode === 'same' || !isFullYear ? ` <span style="font-size:12px">(1.1~${mmdd(cutoff)})</span>` : ''}</div>
+    <div class="hero-num">${Math.round(curTot).toLocaleString('ko-KR')}<span>원</span></div>
+    ${summary ? `<div class="${up === isInc ? 'good' : 'bad'}" style="font-size:14px">${summary}</div>` : ''}
+  </div>`;
+
+  return flowSeg + hero + renderCatSection({ flow, flowName, isInc, mode, cutoff, curY, prevY, cats, sameCats, catNames, catTable }) +
+    renderFourYears(years, total, mode, cutoff, curY) +
+    renderTrendCard(trendSeries(null, years, mode, cutoff, last), `${flowName} 전체`, last);
+}
+
+// ----- ② 대분류별: 도넛 + 목록(비중·금액·전년비), 누르면 소분류 막대가 펼쳐짐 -----
+const CAT_COLORS = ['#9b7bea', '#5b8def', '#a7adb5', '#f79a5a', '#3cc4a8'];   // 상위 5개, 나머지는 베이지
+const REST_COLOR = '#e7d9c4';
+const shortMoney = v => korMoney(v).replace(/원$/, '');   // "1억 1,282만"
+
+function renderCatSection(o) {
+  const { flow, flowName, isInc, mode, cutoff, curY, prevY, cats, sameCats, catNames, catTable } = o;
+  const list = catNames.filter(c => (cats[c][curY] || 0) > 0);
+  const tot = list.reduce((s, c) => s + cats[c][curY], 0);
+  const top = list.slice(0, 5), rest = list.slice(5);
+  const restSum = rest.reduce((s, c) => s + cats[c][curY], 0);
+  const colorOf = c => { const i = top.indexOf(c); return i >= 0 ? CAT_COLORS[i] : REST_COLOR; };
+
+  // 도넛: 원 둘레를 100으로 보고 조각마다 비율만큼 그림 (조각 사이 0.6 간격)
+  let off = 0, seg = '';
+  [...top.map(c => ({ c, v: cats[c][curY] })), ...(restSum > 0 ? [{ c: null, v: restSum }] : [])].forEach(s => {
+    const p = s.v / tot * 100;
+    seg += `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${s.c ? colorOf(s.c) : REST_COLOR}" stroke-width="6" pathLength="100"
+      stroke-dasharray="${Math.max(p - 0.6, 0.1)} ${100 - Math.max(p - 0.6, 0.1)}" stroke-dashoffset="${25 - off}" ${s.c ? `data-expand="${esc(s.c)}" style="cursor:pointer"` : ''}/>`;
+    off += p;
+  });
+  const donut = `<svg class="donut" viewBox="0 0 42 42" role="img" aria-label="${curY}년 대분류 비중">
+    <circle cx="21" cy="21" r="15.9" fill="none" stroke="#f0f0f0" stroke-width="6"/>${seg}
+    <text x="21" y="19.6" text-anchor="middle" font-size="2.6" fill="#777">${curY} ${flowName}</text>
+    <text x="21" y="24.4" text-anchor="middle" font-size="3.6" font-weight="600" fill="#111">${shortMoney(tot)}</text></svg>`;
+
+  const row = c => {
+    const v = cats[c][curY], open = state.expandCat === c;
+    const ch = Core.change((sameCats[c] || {})[curY], (sameCats[c] || {})[prevY]);
+    const chHtml = ch.pct === null ? '<span class="muted">-</span>'
+      : `<span class="${(ch.diff > 0) === isInc ? 'good' : 'bad'}">${ch.diff > 0 ? '▲' : '▼'}${Math.abs(ch.pct).toFixed(0)}%</span>`;
+    let html = `<div class="cat-row ${open ? 'open' : ''}" data-expand="${esc(c)}">
+      <span class="dot" style="background:${colorOf(c)}"></span>
+      <span class="nm">${esc(c)}${open ? ' ▾' : ''}</span>
+      <span class="sh">${(v / tot * 100).toFixed(1)}%</span>
+      <span class="amt">${man(v)}만</span>
+      <span class="chg">${chHtml}</span></div>`;
+    if (open) {
+      const subs = Core.subStats(state.txs, c, mode, cutoff, flow)
+        .map(s => ({ s: s.sub, v: (s.byYear[curY] || {}).sum || 0 })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+      const ct = subs.reduce((s, x) => s + x.v, 0);
+      html += `<div class="sub-bars" style="border-color:${colorOf(c)}">
+        ${subs.slice(0, 5).map(x => `<div class="sb-row"><span class="sb-nm">${esc(x.s)}</span>
+          <span class="sb-track"><i style="width:${x.v / ct * 100}%;background:${colorOf(c)}"></i></span>
+          <span class="sb-pct">${(x.v / ct * 100).toFixed(0)}%</span></div>`).join('')}
+        ${subs.length > 5 ? `<div class="muted" style="font-size:11px">외 ${subs.length - 5}개</div>` : ''}
+        <button class="link-btn sb-link" data-cat="${esc(c)}">소분류 연도별 비교 ›</button></div>`;
+    }
+    return html;
+  };
+
+  return `
+  <div class="card rpt">
+    <div class="rpt-head"><h2>대분류별</h2><span class="muted">누르면 소분류가 펼쳐져요</span></div>
+    ${donut}
+    ${(state.showAllCats ? list : top).map(row).join('')}
+    ${rest.length ? `<button class="more-btn" id="btnAllCats">${state.showAllCats ? '접기 ▴' : `나머지 ${rest.length}개 더 보기 ▾`}</button>` : ''}
+    <button class="link-btn" id="btnCatTable" style="display:block">${state.showCatTable ? '▲ 표 닫기' : '▼ 연도별 숫자표로 보기'}</button>
+    ${state.showCatTable ? catTable : ''}
+  </div>`;
+}
+
+// ----- 4년 비교 (가로 막대, 최근 연도 진하게) -----
+function renderFourYears(years, total, mode, cutoff, curY) {
+  const ys = years.slice().reverse();
+  const max = Math.max(...ys.map(y => total(y)), 1);
+  return `
+  <div class="card rpt">
+    <div class="rpt-head"><h2>${ys.length}년 비교</h2><span class="muted">${mode === 'same' ? `같은 기간(1.1~${mmdd(cutoff)}) 기준` : '연간 전체 기준'}</span></div>
+    ${ys.map(y => `<div class="yr-bar ${y === curY ? 'cur' : ''}"><span class="y">${y}${mode === 'full' && y === curY && cutoff !== '1231' ? '*' : ''}</span>
+      <span class="trk"><i style="width:${total(y) / max * 100}%"></i></span><span class="v">${man(total(y))}만</span></div>`).join('')}
+  </div>`;
+}
+
+// ----- 1:2:7 공통 -----
+const RATIO_DEFAULT = [10, 20, 70];
+const RATIO_NAMES = ['저금', '빚상환', '소비'];
+// 저금 계좌 = 자산 탭 분류가 '저축'·'투자'인 계좌
+const savingAccs = () => assetRows().filter(r => r.group === '저축' || r.group === '투자').map(r => r.id);
+// 빚상환 대상 = 등록한 장기 대출 + 아직 등록하지 않은 장기 대출 후보
+const longLoanKeys = () => [...new Set([...Object.values(state.loans).map(L => L.key), ...Core.loanCandidates(state.txs)])];
+function ratioData() {
+  return Core.ratio127(state.txs, savingAccs(), longLoanKeys(), state.extFunds);
+}
+const ratioOf = y => ((state.incBudgets[y] || {}).ratio) || RATIO_DEFAULT;
+
+// 연도비교 대시보드의 연도별 1:2:7 실적표
+function render127Table(ys, lastY, cutoff) {
+  const { R } = ratioData();
+  const partial = cutoff !== '1231';
+  const cell = (y, key, idx) => {
+    const v = R[key][y] || 0, base = R.base[y] || 0, r = base ? v / base : null, target = ratioOf(y)[idx] / 100;
+    const good = r === null ? null : (idx === 2 ? r <= target : r >= target);   // 소비는 낮을수록, 저금·빚상환은 높을수록 좋음
+    return `<td>${man(v)}<div class="${good === null ? 'muted' : good ? 'good' : 'bad'}" style="font-size:11px">${r === null ? '-' : pct(r)}</div></td>`;
+  };
+  return `
+  <div class="card">
+    <h2>연도별 1:2:7 실적 <span class="muted">(만원, 기준수입 대비 %)</span></h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th></th>${ys.map(y => `<th>${y}${partial && y === lastY ? '<span class="yr-star">*</span>' : ''}</th>`).join('')}</tr></thead>
+      <tbody>
+        <tr class="strong"><td>기준수입</td>${ys.map(y => `<td>${man(R.base[y] || 0)}</td>`).join('')}</tr>
+        ${RATIO_NAMES.map((n, i) => `<tr><td>${n} <span class="muted" style="font-size:11px">${ratioOf(lastY)[i]}%</span></td>${ys.map(y => cell(y, ['save', 'debt', 'spend'][i], i)).join('')}</tr>`).join('')}
+        <tr><td class="muted">기타수입</td>${ys.map(y => `<td class="muted">${man(R.otherInc[y] || 0)}</td>`).join('')}</tr>
+      </tbody>
+    </table></div>
+    <details class="muted" style="font-size:12px;margin-top:6px"><summary>계산 방법 보기</summary>
+      <p style="margin:6px 0 0">· <b>기준수입</b> = 월급 + 배당·이자 (기타수익 등 불규칙 수입은 '기타수입'으로 따로)<br>
+      · <b>저금</b> = 저축·투자 계좌로 넣은 돈 − 꺼낸 돈 (개인연금 이체 포함, 계좌 분류는 자산 탭 기준)<br>
+      · <b>빚상환</b> = 장기 대출 원금 상환 − 외부자금 (이자는 소비에 포함)<br>
+      · <b>소비</b> = 지출 전체 + 선지출(육아·자동차 정액이체)<br>
+      · 초록 = 목표 비율 달성, 빨강 = 미달(소비는 초과)</p></details>
+  </div>`;
+}
+
+// 표의 연도 칸 순서: 최근 연도 | 전년비 | 그 이전 연도들 (최근 → 과거)
+function yearHead(years, yh = y => y, first = '') {
+  const d = years.slice().reverse();
+  return `<tr><th>${first}</th><th>${yh(d[0])}</th><th>전년비</th>${d.slice(1).map(y => `<th>${yh(y)}</th>`).join('')}</tr>`;
+}
+function yearCells(years, cellFn, chgHtml) {
+  const d = years.slice().reverse();
+  return cellFn(d[0]) + chgHtml + d.slice(1).map(cellFn).join('');
+}
+
+// ----- 월별 추이 카드 (그래프 + 표) -----
+// pred: 포함할 거래 조건 (null이면 지출 전체)
+function trendSeries(pred, years, mode, cutoff, last) {
+  const data = Core.monthlyBy(state.txs, pred, mode, cutoff, state.flow);
+  const lastY = last.slice(0, 4), lastM = Number(last.slice(4, 6));
+  return years.map((y, i) => {
+    // 마지막 연도는 데이터가 없는 이후 달을 비워 둠(0으로 그리지 않음)
+    let vals = data[y].map((v, m) => (y === lastY && m + 1 > lastM) ? null : v);
+    if (state.chartView === 'cum') vals = Core.cumulate(vals);
+    return { name: y, color: `var(--s${(i % 8) + 1})`, values: vals, bold: y === lastY };
+  });
+}
+
+function renderTrendCard(series, title, last) {
+  state.chartSeries = series;  // 그래프 터치 시 사용
+  const desc = series.slice().reverse();   // 표·범례는 최근 연도부터
+  const monthRows = Array.from({ length: 12 }, (_, m) =>
+    `<tr><td>${m + 1}월</td>${desc.map(s => `<td>${s.values[m] === null ? '-' : man(s.values[m])}</td>`).join('')}</tr>`).join('');
+  return `
+  <div class="card viz">
+    <div class="card-head">
+      <h2>월별 추이 · ${esc(title)}</h2>
+      <div class="seg">
+        <button data-view="cum" class="${state.chartView === 'cum' ? 'on' : ''}">누적</button>
+        <button data-view="month" class="${state.chartView === 'month' ? 'on' : ''}">월별</button>
+      </div>
+    </div>
+    <p class="muted" style="margin:0 0 4px;font-size:12px">그래프를 누르면 그 달의 값이 나옵니다 (만원)</p>
+    <div class="chart-wrap">${lineChartSVG(series)}<div class="chart-tip" id="chartTip"></div></div>
+    <div class="legend">${desc.map(s => `<span><span class="sw" style="background:${s.color}"></span> ${s.name}</span>`).join('')}</div>
+    ${last.slice(6) < '28' ? `<p class="muted" style="margin:6px 0 0">${last.slice(0, 4)}년 ${Number(last.slice(4, 6))}월은 ${Number(last.slice(6))}일까지의 실적이라 낮게 보일 수 있습니다.</p>` : ''}
+    <button class="link-btn" id="btnMonthTable">${state.showMonthTable ? '▲ 표 닫기' : '▼ 표로 보기'}</button>
+    ${state.showMonthTable ? `<div class="table-wrap" style="margin-top:8px"><table>
+      <thead><tr><th>${state.chartView === 'cum' ? '누적' : '월'}</th>${desc.map(s => `<th>${s.name}</th>`).join('')}</tr></thead>
+      <tbody>${monthRows}</tbody></table></div>` : ''}
+  </div>`;
+}
+
+/* =====================================================================
+   4단계: 연간 예산 화면
+   ===================================================================== */
+const LEVELS = {
+  ok:    { label: '정상', icon: '●', cls: 'lv-ok' },
+  watch: { label: '주의', icon: '▲', cls: 'lv-watch' },
+  over:  { label: '초과', icon: '■', cls: 'lv-over' },
+  none:  { label: '예산 없음', icon: '–', cls: 'lv-none' }
+};
+const pct = v => (v * 100).toFixed(0) + '%';
+
+// 예산 대상 대분류: 거래내역에 있는 지출 대분류 + 예산에만 있는 대분류
+function budgetCats() {
+  const set = new Set(state.txs.filter(t => t.type === 'expense').map(t => t.cat));
+  Object.values(state.budgets).forEach(b => Object.keys(b).forEach(c => set.add(c)));
+  return [...set];
+}
+
+function budgetYears() {
+  const { lastY } = periodInfo();
+  const ys = new Set(Core.yearsOf(state.txs));
+  ys.add(String(Number(lastY) + 1));                 // 내년 예산도 미리 세울 수 있게
+  Object.keys(state.budgets).forEach(y => ys.add(y));
+  return [...ys].sort().reverse();                   // 최근 연도가 왼쪽
+}
+
+function renderBudget() {
+  if (!state.txs.length) return renderNoData();
+  const { lastY } = periodInfo();
+  const Y = state.budgetYear || lastY;
+  const has = state.budgets[Y] && Object.keys(state.budgets[Y]).length > 0;
+  const editing = state.budgetEdit || !has;
+  const hasInc = !!state.incBudgets[Y];
+  const part = state.budgetPart;
+  return `
+  <div class="seg" style="margin-bottom:12px">
+    ${budgetYears().map(y => `<button data-byear="${y}" class="${y === Y ? 'on' : ''}">${y}</button>`).join('')}
+  </div>
+  ${render127Card(Y)}
+  <div class="seg" style="margin-bottom:12px">
+    <button data-bpart="expense" class="${part === 'expense' ? 'on' : ''}">💳 지출 예산</button>
+    <button data-bpart="income" class="${part === 'income' ? 'on' : ''}">💰 수입 예산</button>
+  </div>
+  ${part === 'income'
+    ? (state.incEdit || !hasInc ? renderIncomeBudgetEdit(Y, hasInc) : renderIncomeBudgetView(Y))
+    : (editing ? renderBudgetEdit(Y, has) : renderBudgetView(Y))}`;
+}
+
+// ----- 1:2:7 대시보드 (예산 탭 맨 위) -----
+// 목표 금액 = 기준수입 예산 × 비율, 실적 = 연도별 1:2:7 실적, 실제 비율 = 실적 ÷ 기준수입 실적
+const RATIO_COLORS = ['#5b8def', '#9b7bea', '#f79a5a'];   // 저금, 빚상환, 소비
+function render127Card(Y) {
+  const { last } = periodInfo();
+  const el = Core.elapsedRate(Y, last), isPast = el >= 1, isFuture = el === 0;
+  const { R } = ratioData();
+  const ib = state.incBudgets[Y];
+  const ratio = ratioOf(Y);
+  const baseBudget = ib ? Object.entries(ib.cats || {}).filter(([c]) => Core.isBaseIncome(c)).reduce((s, [, v]) => s + v, 0) : 0;
+  const baseAct = R.base[Y] || 0;
+  const incLv = Core.repayLevel(baseAct, baseBudget, el);
+
+  const parts = ['save', 'debt', 'spend'].map((key, i) => {
+    const act = R[key][Y] || 0;
+    const target = baseBudget ? baseBudget * ratio[i] / 100 : null;
+    let lv = null, rate = null;
+    if (target) {
+      if (i === 2) { const st = Core.budgetStatus(act, target, el); rate = st.rate; lv = LEVELS[st.level]; }
+      else { const st = Core.repayLevel(act, target, el); rate = st.rate; lv = REPAY_LV[st.level]; }
+    }
+    const real = baseAct ? act / baseAct : null;
+    const ok = real === null ? null : (i === 2 ? real <= ratio[i] / 100 : real >= ratio[i] / 100);
+    return { name: RATIO_NAMES[i], pctTarget: ratio[i], act, target, rate, lv, real, ok, i };
+  });
+
+  return `
+  <div class="card">
+    ${rptHead(`${Y}년 1:2:7 예산 운용`, `저금 ${ratio[0]} : 빚상환 ${ratio[1]} : 소비 ${ratio[2]}`)}
+    <p class="muted" style="margin:0 0 4px;font-size:13px">${isFuture ? '아직 시작 전인 연도예요' : isPast ? `${Y}년 결산` : `${fmtDate(last)} 기준 · 경과율 ${pct(el)}`}</p>
+    ${!isFuture ? donutSVG(parts.map(p => ({ v: p.act, color: RATIO_COLORS[p.i] })), '기준수입', shortMoney(baseAct), `${Y}년 1:2:7 실적`) : ''}
+    <div class="bud-top"><span>기준수입 <b>${man(baseAct)}</b>${baseBudget ? ` / 예산 <b>${man(baseBudget)}</b>` : ''}만원</span>
+      ${baseBudget && !isFuture ? `<span class="badge ${REPAY_LV[incLv.level].cls}">${pct(incLv.rate)}</span>` : ''}</div>
+    ${baseBudget && !isFuture ? repayBar(incLv.rate, el, REPAY_LV[incLv.level].cls, isPast) : ''}
+    ${!ib ? `<div class="notice" style="margin:8px 0">수입 예산을 입력하면 저금·빚상환·소비의 목표 금액이 계산돼요.
+      <button class="link-btn" data-bpart="income" style="padding:4px 0 0;display:block">💰 수입 예산 입력하기 ›</button></div>` : ''}
+    <div style="margin-top:6px">
+    ${parts.map(p => `
+      <div class="cat-row" style="cursor:default">
+        <span class="dot" style="background:${RATIO_COLORS[p.i]}"></span>
+        <span class="nm">${p.name} <span class="muted" style="font-size:12px">목표 ${p.pctTarget}%</span></span>
+        <span class="sh ${p.ok === null ? '' : p.ok ? 'good' : 'bad'}" style="font-weight:700">${p.real === null ? '-' : pct(p.real)}</span>
+        <span class="amt">${man(p.act)}만</span>
+        <span class="chg">${p.lv && !isFuture ? `<span class="badge ${p.lv.cls}">${p.lv.icon}${p.lv.label}</span>` : ''}</span></div>
+      ${p.target && !isFuture ? `<div class="row-detail">${repayBar(p.rate, el, p.lv.cls, isPast)}
+        <div class="bud-meta muted"><span>목표 ${man(p.target)}만원 중 ${pct(p.rate)}</span></div></div>` : ''}`).join('')}
+    </div>
+    <p class="muted" style="margin:8px 0 0;font-size:12px">기타수입(부의금·상속 등) ${man(R.otherInc[Y] || 0)}만원은 기준수입에서 뺐어요.
+      저금 = 저축·투자 계좌 순입금(연금 포함), 빚상환 = 장기 대출 원금(외부자금 제외), 소비 = 지출 + 선지출(이자 포함).</p>
+  </div>`;
+}
+
+// ----- 수입 예산 -----
+function incomeCats() {
+  const set = new Set(state.txs.filter(t => t.type === 'income').map(t => t.cat));
+  Object.values(state.incBudgets).forEach(b => Object.keys(b.cats || {}).forEach(c => set.add(c)));
+  return [...set];
+}
+
+function renderIncomeBudgetView(Y) {
+  const { last } = periodInfo();
+  const el = Core.elapsedRate(Y, last), isPast = el >= 1, isFuture = el === 0;
+  const ib = state.incBudgets[Y];
+  const { cats } = Core.expensePivot(state.txs, 'full', '1231', 'income');
+  const list = incomeCats().map(c => ({ c, b: ib.cats[c] || 0, a: (cats[c] || {})[Y] || 0 })).filter(x => x.b || x.a)
+    .sort((p, q) => q.b - p.b || q.a - p.a);
+  return `
+  <div class="card">
+    <div class="rpt-head"><h2>${Y}년 수입 예산</h2><button class="link-btn" id="btnIncEdit" style="padding:0">✏️ 수정</button></div>
+    ${list.map(x => {
+      const lv = Core.repayLevel(x.a, x.b, el), L = REPAY_LV[lv.level];
+      return `<div class="bud-row">
+        <div class="bud-top"><b>${esc(x.c)}${Core.isBaseIncome(x.c) ? '' : ' <span class="muted" style="font-weight:400;font-size:12px">(기타수입)</span>'}</b>
+          ${x.b && !isFuture ? `<span class="badge ${L.cls}">${L.icon} ${pct(lv.rate)}</span>` : ''}</div>
+        ${x.b && !isFuture ? repayBar(lv.rate, el, L.cls, isPast) : ''}
+        <div class="bud-meta"><span>실적 <b>${man(x.a)}</b> / 예산 <b>${x.b ? man(x.b) : '-'}</b></span></div></div>`;
+    }).join('')}
+    <p class="muted" style="margin:6px 0 0;font-size:12px">1:2:7 비율: 저금 ${ratioOf(Y)[0]}% · 빚상환 ${ratioOf(Y)[1]}% · 소비 ${ratioOf(Y)[2]}% (수정에서 바꿀 수 있음)</p>
+  </div>`;
+}
+
+function renderIncomeBudgetEdit(Y, has) {
+  const { last, lastY } = periodInfo();
+  const prevY = String(Number(Y) - 1);
+  const ib = state.incBudgets[Y] || { cats: {}, ratio: (state.incBudgets[prevY] || {}).ratio || RATIO_DEFAULT };
+  const { cats } = Core.expensePivot(state.txs, 'full', '1231', 'income');
+  const prevPartial = prevY === lastY && last.slice(4) !== '1231';
+  const list = incomeCats().sort((a, b) => ((cats[b] || {})[prevY] || 0) - ((cats[a] || {})[prevY] || 0));
+  return `
+  <div class="card">
+    <h2>${Y}년 수입 예산 입력 <span class="muted">(만원)</span></h2>
+    <div class="btn-row">
+      <button class="btn gray small" id="btnIncFillActual">${prevY} 실적 불러오기</button>
+      ${state.incBudgets[prevY] ? `<button class="btn gray small" id="btnIncFillBudget">${prevY} 예산 복사</button>` : ''}
+    </div>
+    ${prevPartial ? `<p class="muted" style="margin:6px 0 0">※ ${prevY}년은 ${fmtDate(last).slice(5)}까지 실적이라 1년치로 환산해서 불러옵니다.</p>` : ''}
+    <div style="margin-top:8px">
+    ${list.map(c => `<div class="bud-in-row">
+      <div><b>${esc(c)}</b>${Core.isBaseIncome(c) ? '' : ' <span class="muted" style="font-size:12px">(기타수입 · 1:2:7 제외)</span>'}
+        <div class="muted" style="font-size:12px">${prevY} 실적 ${man((cats[c] || {})[prevY] || 0)}${prevPartial ? '*' : ''}</div></div>
+      <input class="inc-in" data-cat="${esc(c)}" data-base="${Core.isBaseIncome(c) ? 1 : 0}" inputmode="numeric" placeholder="0" value="${ib.cats[c] ? Math.round(ib.cats[c] / 10000) : ''}">
+    </div>`).join('')}
+    </div>
+    <h2 style="margin-top:14px">1:2:7 비율 <span class="muted">(%, 합계 100)</span></h2>
+    <div class="ratio-row">${RATIO_NAMES.map((n, i) => `<label>${n}<input class="ratio-in" data-i="${i}" inputmode="numeric" value="${ib.ratio[i]}"></label>`).join('')}</div>
+    <div class="notice" id="incPreview" style="margin-top:8px"></div>
+    <button class="btn" id="btnIncSave">저장</button>
+    ${has ? `<button class="btn gray" id="btnIncCancel">취소</button>
+             <button class="link-btn" id="btnIncDelete" style="color:var(--red)">이 연도 수입 예산 삭제</button>` : ''}
+  </div>`;
+}
+
+function bindIncomeBudget(Y) {
+  const $ = id => document.getElementById(id);
+  if ($('btnIncEdit')) $('btnIncEdit').onclick = () => { state.incEdit = true; render(); };
+  const inputs = [...app.querySelectorAll('.inc-in')];
+  if (!inputs.length) return;
+  const rIns = [...app.querySelectorAll('.ratio-in')];
+  const { last } = periodInfo();
+  const prevY = String(Number(Y) - 1);
+  // 입력할 때마다: 기준수입 합계 × 비율 = 목표 금액 미리보기
+  const preview = () => {
+    const base = inputs.filter(i => i.dataset.base === '1').reduce((s, i) => s + (Number(i.value) || 0), 0);
+    const other = inputs.filter(i => i.dataset.base !== '1').reduce((s, i) => s + (Number(i.value) || 0), 0);
+    const r = rIns.map(i => Number(i.value) || 0), sum = r.reduce((a, b) => a + b, 0);
+    $('incPreview').innerHTML = `기준수입 예산 <b>${base.toLocaleString('ko-KR')}만원</b>${other ? ` (기타수입 ${other.toLocaleString('ko-KR')}만원 별도)` : ''}<br>` +
+      RATIO_NAMES.map((n, i) => `${n} ${r[i]}% → <b>${Math.round(base * r[i] / 100).toLocaleString('ko-KR')}만원</b>`).join(' · ') +
+      (sum !== 100 ? `<br><span class="bad">비율 합계가 ${sum}%입니다. 100%로 맞춰 주세요.</span>` : '');
+  };
+  [...inputs, ...rIns].forEach(i => i.oninput = () => { i.value = i.value.replace(/[^0-9]/g, ''); preview(); });
+  preview();
+
+  $('btnIncFillActual').onclick = () => {
+    const { cats } = Core.expensePivot(state.txs, 'full', '1231', 'income');
+    const elp = Core.elapsedRate(prevY, last) || 1;
+    inputs.forEach(i => { const v = ((cats[i.dataset.cat] || {})[prevY] || 0) / elp; i.value = v > 0 ? Math.round(v / 10000) : ''; });
+    preview(); toast(`${prevY}년 수입 실적을 불러왔습니다.`);
+  };
+  if ($('btnIncFillBudget')) $('btnIncFillBudget').onclick = () => {
+    const pb = state.incBudgets[prevY];
+    inputs.forEach(i => { i.value = pb.cats[i.dataset.cat] ? Math.round(pb.cats[i.dataset.cat] / 10000) : ''; });
+    rIns.forEach(i => { i.value = pb.ratio[i.dataset.i]; });
+    preview(); toast(`${prevY}년 수입 예산을 복사했습니다.`);
+  };
+  $('btnIncSave').onclick = async () => {
+    const ratio = rIns.map(i => Number(i.value) || 0);
+    if (ratio.reduce((a, b) => a + b, 0) !== 100) { toast('1:2:7 비율 합계를 100%로 맞춰 주세요.'); return; }
+    const cats = {};
+    inputs.forEach(i => { const v = Number(i.value) || 0; if (v > 0) cats[i.dataset.cat] = v * 10000; });
+    if (!Object.keys(cats).length) { toast('수입 예산을 한 칸 이상 입력하세요.'); return; }
+    await DB.put('incBudget', Y, { cats, ratio });
+    state.incBudgets[Y] = { cats, ratio }; state.incEdit = false;
+    render(); window.scrollTo(0, 0); toast(`${Y}년 수입 예산을 저장했습니다.`);
+  };
+  if ($('btnIncCancel')) $('btnIncCancel').onclick = () => { state.incEdit = false; render(); };
+  if ($('btnIncDelete')) $('btnIncDelete').onclick = async () => {
+    if (!confirm(`${Y}년 수입 예산을 삭제할까요?`)) return;
+    await DB.del('incBudget', Y); delete state.incBudgets[Y]; state.incEdit = false; render();
+  };
+}
+
+// ----- 예산 대비 실적 -----
+function renderBudgetView(Y) {
+  const { last } = periodInfo();
+  const budget = state.budgets[Y];
+  const elapsed = Core.elapsedRate(Y, last);
+  const { cats } = Core.expensePivot(state.txs, 'full');
+  const spentOf = c => (cats[c] || {})[Y] || 0;
+
+  const rows = budgetCats().map(c => {
+    const spent = spentOf(c), b = budget[c] || 0;
+    return { c, spent, b, st: Core.budgetStatus(spent, b, elapsed), proj: Core.projectYearEnd(spent, elapsed) };
+  }).filter(r => r.b || r.spent);
+  // 위험한 순서: 초과 → 주의 → 정상 → 예산 없음, 같은 상태면 집행률이 큰 순
+  const order = { over: 0, watch: 1, ok: 2, none: 3 };
+  rows.sort((a, b) => order[a.st.level] - order[b.st.level] || ((b.st.rate || 0) - (a.st.rate || 0)) || b.spent - a.spent);
+
+  const totB = rows.reduce((s, r) => s + r.b, 0);
+  const totS = rows.filter(r => r.b).reduce((s, r) => s + r.spent, 0);   // 예산 있는 항목만 합계 비교
+  const noBudgetSpent = rows.filter(r => !r.b).reduce((s, r) => s + r.spent, 0);
+  const tot = Core.budgetStatus(totS, totB, elapsed);
+  const L = LEVELS[tot.level];
+  const isPast = elapsed >= 1, isFuture = elapsed === 0;
+  const proj = Core.projectYearEnd(totS, elapsed);
+  const summary = isFuture ? '아직 시작 전인 연도예요'
+    : totS > totB ? `예산보다 ${man(totS - totB)}만원 더 썼어요` : `예산이 ${man(totB - totS)}만원 남았어요`;
+
+  // ① 집행률 큰 숫자 + 한 줄 요약
+  const hero = heroHtml(`${Y}년 지출 예산 집행률${isPast ? ' (결산)' : isFuture ? '' : ` · 경과율 ${pct(elapsed)}`}`,
+    isFuture ? '0' : (tot.rate * 100).toFixed(0), '%', summary, isFuture ? 'muted' : (totS > totB ? 'bad' : 'good'), `
+    ${!isFuture ? budgetBar(tot.rate || 0, elapsed, tot.level, isPast) : ''}
+    <div class="cat-row" style="cursor:default"><span class="nm">예산 합계</span><span class="amt wide">${man(totB)}만원</span></div>
+    <div class="cat-row" style="cursor:default"><span class="nm">실적 합계</span><span class="amt wide">${man(totS)}만원</span></div>
+    ${!isPast && !isFuture ? `<div class="cat-row" style="cursor:default"><span class="nm">연말 예상 지출</span>
+      <span class="amt wide">${man(proj)}만원</span><span class="chg ${proj > totB ? 'bad' : 'good'}" style="width:60px">${signMan(proj - totB)}</span></div>` : ''}
+    ${noBudgetSpent ? `<p class="muted" style="margin:6px 0 0;font-size:12px">예산이 없는 항목 지출 ${man(noBudgetSpent)}만원은 합계에서 뺐어요.</p>` : ''}
+    <div style="text-align:right;margin-top:6px"><button class="link-btn" id="btnBudgetEdit" style="padding:0">✏️ 예산 수정</button></div>`);
+
+  return hero + `
+  <div class="card">
+    ${rptHead('대분류별', '위험한 순서 · 만원')}
+    ${!isFuture && !isPast ? `<p class="muted" style="margin:0 0 6px;font-size:12px">막대의 세로선은 경과율(${pct(elapsed)})이에요. 막대가 선을 넘으면 예산보다 빨리 쓰고 있다는 뜻이에요.</p>` : ''}
+    ${rows.map(r => {
+      const lv = LEVELS[r.st.level];
+      return `<div class="bud-row">
+        <div class="bud-top"><span><span class="dot-inline ${lv.cls}"></span><b>${esc(r.c)}</b></span><span class="badge ${lv.cls}">${lv.icon} ${lv.label}</span></div>
+        ${r.b && !isFuture ? budgetBar(r.st.rate, elapsed, r.st.level, isPast) : ''}
+        <div class="bud-meta"><span>실적 <b>${man(r.spent)}</b> / 예산 <b>${r.b ? man(r.b) : '-'}</b></span>
+          <span>${r.b && !isFuture ? `집행률 <b>${pct(r.st.rate)}</b>` : ''}</span></div>
+        <div class="bud-meta muted"><span>${r.b ? `잔액 ${signMan(r.b - r.spent)}` : ''}</span>
+          <span>${!isPast && !isFuture && r.b ? `연말 예상 ${man(r.proj)} (${signMan(r.proj - r.b)})` : ''}</span></div>
+        ${r.spent ? `<button class="link-btn" data-subgo="${esc(r.c)}" style="padding:4px 0 0">소분류 보기 ›</button>` : ''}
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+const signMan = v => `${v > 0 ? '+' : ''}${man(v)}`;
+
+// 집행률 막대 + 경과율 표시선
+function budgetBar(rate, elapsed, level, hideMark) {
+  const w = Math.min(rate, 1) * 100;
+  return `<div class="bud-bar"><div class="fill ${LEVELS[level].cls}" style="width:${w}%"></div>
+    ${!hideMark ? `<div class="mark" style="left:${elapsed * 100}%"></div>` : ''}</div>`;
+}
+
+// ----- 예산 입력 -----
+function renderBudgetEdit(Y, has) {
+  const { last, lastY } = periodInfo();
+  const prevY = String(Number(Y) - 1), prev2Y = String(Number(Y) - 2);
+  const cur = state.budgets[Y] || {};
+  const { cats } = Core.expensePivot(state.txs, 'full');
+  const list = budgetCats().sort((a, b) => ((cats[b] || {})[prevY] || 0) - ((cats[a] || {})[prevY] || 0));
+  const prevPartial = prevY === lastY && last.slice(4) !== '1231';
+  const total = Object.values(cur).reduce((s, v) => s + v, 0);
+  // 소비 목표(수입 예산 × 70%)에서 선지출(작년 실적, 1년 환산)을 빼면 지출 예산으로 쓸 수 있는 금액
+  const ib = state.incBudgets[Y];
+  const baseBudget = ib ? Object.entries(ib.cats || {}).filter(([c]) => Core.isBaseIncome(c)).reduce((s, [, v]) => s + v, 0) : 0;
+  const spendTarget = baseBudget * ratioOf(Y)[2] / 100;
+  const prepaid = state.txs.filter(t => t.type === 'exPrepaid' && t.y === prevY).reduce((s, t) => s + t.money, 0) / (Core.elapsedRate(prevY, last) || 1);
+  const avail = spendTarget - prepaid;
+  return `
+  <div class="card">
+    <h2>${Y}년 연간 지출 예산 입력 <span class="muted">(만원)</span></h2>
+    <div class="btn-row">
+      <button class="btn gray small" id="btnFillActual">${prevY} 실적 불러오기</button>
+      ${state.budgets[prevY] ? `<button class="btn gray small" id="btnFillBudget">${prevY} 예산 복사</button>` : ''}
+    </div>
+    ${prevPartial ? `<p class="muted" style="margin:6px 0 0">※ ${prevY}년은 ${fmtDate(last).slice(5)}까지의 실적이라, 불러올 때 1년치로 환산합니다 (실적 ÷ 경과율 ${pct(Core.elapsedRate(prevY, last))}).</p>` : ''}
+    <div style="margin-top:8px">
+    ${list.map(c => `<div class="bud-in-row">
+      <div><b>${esc(c)}</b><div class="muted" style="font-size:12px">${prevY} 실적 ${man((cats[c] || {})[prevY] || 0)}${prevPartial ? '*' : ''} · ${prev2Y} ${man((cats[c] || {})[prev2Y] || 0)}</div></div>
+      <input class="bud-in" data-cat="${esc(c)}" inputmode="numeric" placeholder="0" value="${cur[c] ? Math.round(cur[c] / 10000) : ''}">
+    </div>`).join('')}
+    </div>
+    <div class="kv" style="margin-top:8px;font-size:16px"><span>합계</span><b><span id="budTotal">${man(total)}</span>만원</b></div>
+    ${baseBudget ? `<div class="notice" id="budVsTarget" data-avail="${avail}" style="margin-top:6px"
+        data-desc="소비 목표 ${man(spendTarget)}만원(기준수입 예산의 ${ratioOf(Y)[2]}%) − 선지출 약 ${man(prepaid)}만원(${prevY} 실적) = 지출 예산 가능액 ${man(avail)}만원"></div>`
+      : `<p class="muted" style="margin:6px 0 0;font-size:12px">수입 예산을 입력하면 1:2:7의 소비 목표 안에서 얼마나 쓸 수 있는지 함께 보여줍니다.</p>`}
+    <button class="btn" id="btnBudgetSave">저장</button>
+    ${has ? `<button class="btn gray" id="btnBudgetCancel">취소</button>
+             <button class="link-btn" id="btnBudgetDelete" style="color:var(--red)">이 연도 예산 삭제</button>` : ''}
+  </div>`;
+}
+
+function bindBudget() {
+  app.querySelectorAll('[data-byear]').forEach(b => b.onclick = () => { state.budgetYear = b.dataset.byear; state.budgetEdit = false; state.incEdit = false; render(); });
+  const ed = document.getElementById('btnBudgetEdit');
+  if (ed) ed.onclick = () => { state.budgetEdit = true; render(); };
+  app.querySelectorAll('[data-subgo]').forEach(b => b.onclick = () => { go('years'); state.flow = 'expense'; openSub(b.dataset.subgo); });
+  if (state.tab !== 'budget') return;
+  app.querySelectorAll('[data-bpart]').forEach(b => b.onclick = () => { state.budgetPart = b.dataset.bpart; render(); });
+
+  const { last, lastY } = periodInfo();
+  const Y = state.budgetYear || lastY;
+  bindIncomeBudget(Y);
+
+  const inputs = [...app.querySelectorAll('.bud-in')];
+  if (!inputs.length) return;
+  const prevY = String(Number(Y) - 1);
+  const updateTotal = () => {
+    const sum = inputs.reduce((s, i) => s + (Number(i.value) || 0), 0);
+    document.getElementById('budTotal').textContent = sum.toLocaleString('ko-KR');
+    const vt = document.getElementById('budVsTarget');   // 소비 목표 대비 남음/초과
+    if (vt) {
+      const diff = Number(vt.dataset.avail) - sum * 10000;
+      vt.innerHTML = `${vt.dataset.desc}<br>→ 지출 예산 합계 ${sum.toLocaleString('ko-KR')}만원: <b class="${diff >= 0 ? 'good' : 'bad'}">${diff >= 0 ? `${man(diff)}만원 남음` : `${man(-diff)}만원 초과`}</b>`;
+    }
+  };
+  inputs.forEach(i => i.oninput = () => { i.value = i.value.replace(/[^0-9]/g, ''); updateTotal(); });
+  updateTotal();
+
+  document.getElementById('btnFillActual').onclick = () => {
+    const { cats } = Core.expensePivot(state.txs, 'full');
+    const el = Core.elapsedRate(prevY, last) || 1;
+    inputs.forEach(i => {
+      const v = ((cats[i.dataset.cat] || {})[prevY] || 0) / el;
+      i.value = v > 0 ? Math.round(v / 10000) : '';
+    });
+    updateTotal();
+    toast(`${prevY}년 실적을 불러왔습니다. 필요한 칸만 고치세요.`);
+  };
+  const fb = document.getElementById('btnFillBudget');
+  if (fb) fb.onclick = () => {
+    const pb = state.budgets[prevY] || {};
+    inputs.forEach(i => { i.value = pb[i.dataset.cat] ? Math.round(pb[i.dataset.cat] / 10000) : ''; });
+    updateTotal();
+    toast(`${prevY}년 예산을 복사했습니다.`);
+  };
+
+  document.getElementById('btnBudgetSave').onclick = async () => {
+    const obj = {};
+    inputs.forEach(i => { const v = Number(i.value) || 0; if (v > 0) obj[i.dataset.cat] = v * 10000; });
+    if (!Object.keys(obj).length) { toast('예산을 한 칸 이상 입력하세요.'); return; }
+    try {
+      await DB.put('budget', Y, obj);
+      state.budgets[Y] = obj; state.budgetEdit = false;
+      render(); window.scrollTo(0, 0);
+      toast(`${Y}년 예산을 저장했습니다.`);
+    } catch (e) { toast('저장 실패: ' + e.message); }
+  };
+  const cc = document.getElementById('btnBudgetCancel');
+  if (cc) cc.onclick = () => { state.budgetEdit = false; render(); };
+  const dl = document.getElementById('btnBudgetDelete');
+  if (dl) dl.onclick = async () => {
+    if (!confirm(`${Y}년 예산을 삭제할까요?`)) return;
+    await DB.del('budget', Y);
+    delete state.budgets[Y]; state.budgetEdit = false;
+    render();
+    toast(`${Y}년 예산을 삭제했습니다.`);
+  };
+}
+
+/* =====================================================================
+   5단계: 대출 화면
+   ===================================================================== */
+const REPAY_LV = {
+  done:   { label: '달성', icon: '●', cls: 'lv-ok' },
+  ok:     { label: '순조', icon: '●', cls: 'lv-ok' },
+  behind: { label: '미달', icon: '▲', cls: 'lv-watch' },
+  none:   { label: '계획 없음', icon: '–', cls: 'lv-none' }
+};
+const METHODS = ['원리금균등', '원금균등', '만기일시', '자유상환(일부상환)'];
+
+// 금액을 "1억 2,345만원"처럼 읽기 쉽게
+function korMoney(v) {
+  const neg = v < 0; v = Math.abs(Math.round(v));
+  let eok = Math.floor(v / 1e8), m = Math.round((v % 1e8) / 1e4);
+  if (m === 10000) { eok++; m = 0; }
+  const s = eok ? `${eok}억${m ? ' ' + m.toLocaleString('ko-KR') + '만' : ''}원` : `${m.toLocaleString('ko-KR')}만원`;
+  return (neg ? '−' : '') + s;
+}
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
+const toInputDate = d => (d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : '');
+const fromInputDate = s => (s || '').replace(/-/g, '');
+function yearDiffText(a, b) {  // a가 b보다 몇 년 빠른지/늦은지
+  const d = Number(b) - Number(a);
+  return d > 0 ? `${d}년 빠름` : d < 0 ? `${-d}년 늦음` : '같음';
+}
+
+// 대출 1건의 모든 계산 결과
+function loanInfo(L) {
+  const { last, lastY, lastM } = periodInfo();
+  const txs = state.txs;
+  const plans = L.plans || {};
+  const balNow = Core.balanceAt(txs, L.key, L.baseDate, L.baseBal, last > L.baseDate ? last : L.baseDate);
+  const repaid = Core.repaidByYear(txs, L.key);
+  const interest = Core.interestByYear(txs, L.interestKey);
+  const elapsed = Core.elapsedRate(lastY, last);
+  const rateNow = Core.rateAt(L.rates, '99999999');
+  const actualCur = repaid[lastY] || 0;
+  const fc = Core.forecastPayoff({ bal: balNow, curY: lastY, plans, actualCur, monthly: L.monthly || 0,
+                                   remainMonths: 12 - lastM, rate: rateNow ? rateNow.rate : 0 });
+  // '계획대로 갚았다면': 올해 시작 잔액에서 올해 계획을 전부 갚는다고 보고 계산
+  const startBal = Core.balanceAt(txs, L.key, L.baseDate, L.baseBal, `${Number(lastY) - 1}1231`);
+  const planFc = plans[lastY] != null
+    ? Core.forecastPayoff({ bal: startBal, curY: lastY, plans, actualCur: 0, monthly: L.monthly || 0, remainMonths: 12 }) : null;
+  const lv = Core.repayLevel(actualCur, plans[lastY], elapsed);
+  const rateDue = rateNow && Core.addMonths(rateNow.from, 3) <= todayStr();
+  // 6단계: 외부자금 누적, 최근 12개월 속도로 본 완료 연도
+  const extTotal = Core.loanTxs(txs, L.key).reduce((s, t) => s + (t.type === 'loanRepay' ? Core.extAmt(t, state.extFunds) : 0), 0);
+  const pace = Core.recentPace(txs, L.key, state.extFunds, last);
+  const paceAll = Core.paceYear(balNow, pace.total, last);
+  const paceSelf = Core.paceYear(balNow, pace.self, last);
+  return { last, lastY, plans, balNow, repaid, interest, elapsed, rateNow, actualCur, fc, planFc, lv, rateDue,
+           extTotal, pace, paceAll, paceSelf };
+}
+
+// ----- 상환능력 평가표 (대출 목록 화면) -----
+function renderCapacity() {
+  const loans = Object.values(state.loans);
+  if (!loans.length) return '';
+  const { last, lastY } = periodInfo();
+  const { years, R } = Core.capacity(state.txs, loans.map(L => L.key), loans.map(L => L.interestKey).filter(Boolean),
+                                     state.extFunds, state.includePrepaid);
+  const partial = last.slice(4) !== '1231';
+  const ys = years.slice().reverse();   // 최근 연도가 왼쪽
+  const cell = (v, fmt = man) => `<td>${v == null ? '-' : fmt(v)}</td>`;
+  const row = (label, key, opt = {}) => `<tr class="${opt.strong ? 'strong' : ''}"><td>${label}</td>${ys.map(y => {
+    const v = R[key][y];
+    if (opt.pct) return `<td>${v == null ? '-' : pct(v)}</td>`;
+    if (opt.sign) return `<td class="${(v || 0) >= 0 ? 'good' : 'bad'}">${signMan(v || 0)}</td>`;
+    return cell(v || 0);
+  }).join('')}</tr>`;
+  return `
+  <div class="card">
+    ${rptHead('상환능력 평가', '만원 · 등록 대출 기준')}
+    <div class="table-wrap"><table>
+      <thead><tr><th></th>${ys.map(y => `<th>${y}${partial && y === lastY ? '<span class="yr-star">*</span>' : ''}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${row('원금 상환', 'repaid')}
+        ${row('외부자금', 'ext')}
+        ${row('자력 상환', 'self', { strong: true })}
+        ${row('자력 비율', 'selfRatio', { pct: true })}
+        ${row('대출 이자', 'interest')}
+        ${row('근로소득', 'work')}
+        ${row('자력 부담률', 'burden', { pct: true, strong: true })}
+        ${row('상환 여력', 'room')}
+        ${row('여력 − 자력원금', 'cover', { sign: true, strong: true })}
+      </tbody>
+    </table></div>
+    <label class="check"><input type="checkbox" id="chkPrepaid" ${state.includePrepaid ? 'checked' : ''}> 선지출(육아·자동차 정액이체)을 지출에 포함</label>
+    <details class="muted" style="font-size:12px;margin-top:6px"><summary>계산 방법 보기</summary>
+      <p style="margin:6px 0 0">· <b>자력 상환</b> = 원금 상환 − 외부자금 (대출 상세 화면의 상환 내역에서 표시)<br>
+      · <b>자력 부담률</b> = (자력 상환 + 대출 이자) ÷ 근로소득<br>
+      · <b>상환 여력</b> = 근로소득 − 지출 전체(대출 이자 포함${state.includePrepaid ? ', 선지출 포함' : ''}). 기타수입(상속·부의금 등)은 넣지 않습니다.<br>
+      · <b>여력 − 자력원금</b>이 + 이면 근로소득 안에서 원금까지 갚은 해, − 이면 모아 둔 돈이나 기타수입으로 메운 해입니다.
+      ${partial ? `<br>· * ${lastY}년은 ${fmtDate(last).slice(5)}까지의 실적입니다.` : ''}</p></details>
+  </div>`;
+}
+
+function renderLoan() {
+  if (!state.txs.length) return renderNoData();
+  if (state.loanForm) return renderLoanForm();
+  if (state.loanId && state.loans[state.loanId]) return renderLoanDetail(state.loans[state.loanId]);
+
+  const { lastY, last } = periodInfo();
+  const loans = Object.entries(state.loans).map(([id, L]) => ({ id, L, ...loanInfo(L) }))
+    .sort((a, b) => a.L.baseBal - b.L.baseBal);
+  const regKeys = loans.map(x => x.L.key);
+  const cands = Core.loanCandidates(state.txs).filter(k => !regKeys.includes(k));
+  const shorts = Core.shortTermList(state.txs, [...regKeys, ...cands]);
+  let html = '';
+  if (loans.length) {
+    html += renderLoanYearCard(loans);
+    html += renderCapacity();
+    html += `<h3 class="section-title">대출 상세 카드 <span class="muted">(누르면 계획·금리·상환내역)</span></h3>`;
+    html += loans.map(x => {
+      const mat = x.L.maturity ? x.L.maturity.slice(0, 4) : null;
+      return `
+      <div class="card loan-card" data-loan="${x.id}">
+        <div class="bud-top"><b>${esc(x.L.name)}</b><span class="muted" style="font-size:12px">${esc(x.L.method || '')} ›</span></div>
+        <div class="loan-bal">${korMoney(x.balNow)}</div>
+        <div class="muted" style="font-size:13px">${x.rateNow ? `금리 ${x.rateNow.rate}% (${fmtDate(x.rateNow.from)}~)` : '금리 미입력'}
+          ${x.rateDue ? ' <span class="badge lv-watch">▲ 금리 변경 확인</span>' : ''}</div>
+        ${x.plans[lastY] == null ? `<p class="muted" style="margin:8px 0 0">${lastY}년 상환계획이 없습니다. 눌러서 입력하세요.</p>` : ''}
+        <div class="kv" style="margin-top:6px"><span>완료 예상</span><b>${x.fc.year ? x.fc.year + '년' : '계획 부족'}
+          ${x.fc.year && mat ? `<span class="muted" style="font-size:12px;font-weight:400"> (${x.fc.year === mat ? '만기와 같은 해' : `만기 ${mat}년보다 ${yearDiffText(x.fc.year, mat)}`})</span>` : ''}</b></div>
+        ${x.extTotal ? `<div class="kv"><span>외부자금 상환 누적</span><b>${man(x.extTotal)}만원</b></div>
+          <div class="kv"><span>자력 속도로만 갚으면</span><b>${x.paceSelf ? x.paceSelf + '년' : '갚기 어려움'}</b></div>` : ''}
+      </div>`;
+    }).join('');
+  } else {
+    html += `<div class="card"><h2>장기 대출을 등록하세요</h2>
+      <p class="muted">거래내역에서 상환 기록이 많은 대출을 찾았습니다. 아래에서 하나씩 눌러 등록하세요.
+      잔액·만기·금리 같은 정보는 직접 입력하고, 상환 실적은 거래내역에서 자동으로 집계됩니다.</p></div>`;
+  }
+
+  if (cands.length) {
+    html += `<div class="card"><h2>등록하지 않은 장기 대출 <span class="muted">(${cands.length}건)</span></h2>
+      ${cands.map(k => `<button class="btn gray small" style="margin-top:6px" data-newloan="${esc(k)}">＋ ${esc(k)}</button>`).join('')}
+    </div>`;
+  }
+  html += `<button class="link-btn" data-newloan="" style="margin:0 0 12px">＋ 다른 대출 직접 등록</button>`;
+
+  // 단기 차입
+  const open = shorts.filter(s => s.out > 0);
+  const list = state.showShortAll ? shorts : open;
+  html += `<div class="card">
+    <h2>단기 차입 <span class="muted">(${shorts.length}건 중 미상환 ${open.length}건)</span></h2>
+    ${list.length ? list.map(s => {
+      const st = s.out > 0 ? { t: '미상환', c: 'lv-watch', i: '▲' } : s.borrowed === 0 ? { t: '2023년 이전 차입·상환', c: 'lv-none', i: '–' } : { t: '상환 완료', c: 'lv-ok', i: '●' };
+      return `<div class="bud-row"><div class="bud-top"><b>${esc(s.key)}</b><span class="badge ${st.c}">${st.i} ${st.t}</span></div>
+        <div class="bud-meta muted"><span>차입 ${man(s.borrowed)} · 상환 ${man(s.repaid)}만원</span><span>${s.out > 0 ? `남은 돈 <b class="bad">${man(s.out)}만원</b>` : fmtDate(s.last)}</span></div></div>`;
+    }).join('') : '<p class="muted">미상환 단기 차입이 없습니다.</p>'}
+    <button class="link-btn" id="btnShortAll">${state.showShortAll ? '▲ 미상환만 보기' : `▼ 전체 ${shorts.length}건 보기`}</button>
+  </div>`;
+  return html;
+}
+
+// ----- 연간 대출 현황 (대출 탭 맨 위, 예산 탭처럼 연도 선택) -----
+function renderLoanYearCard(loans) {
+  const { last, lastY } = periodInfo();
+  const years = Core.yearsOf(state.txs).slice().reverse();
+  const Y = state.loanYear && years.includes(state.loanYear) ? state.loanYear : lastY;
+  const isCur = Y === lastY;
+  const el = isCur ? Core.elapsedRate(Y, last) : 1;
+
+  const rows = loans.map(x => {
+    const act = x.repaid[Y] || 0, plan = x.plans[Y];
+    const lvRaw = Core.repayLevel(act, plan, el);
+    const bal = isCur ? x.balNow : Core.balanceAt(state.txs, x.L.key, x.L.baseDate, x.L.baseBal, `${Y}1231`);
+    const orig = x.L.origAmount || 0;
+    const cum = orig ? Math.max(0, Math.min(1, (orig - bal) / orig)) : null;
+    return { x, act, plan, lvRaw, bal, orig, cum, int: x.interest[Y] || 0 };
+  }).sort((a, b) => b.bal - a.bal);
+  const sum = (arr, f) => arr.reduce((s, r) => s + f(r), 0);
+  const planned = rows.filter(r => r.plan != null);
+  const planSum = sum(planned, r => r.plan), actPlanned = sum(planned, r => r.act);
+  const tot = Core.repayLevel(actPlanned, planSum, el);
+  const withOrig = rows.filter(r => r.orig);
+  const origSum = sum(withOrig, r => r.orig), origBal = sum(withOrig, r => r.bal);
+  const cumTot = origSum ? (origSum - origBal) / origSum : null;
+  const TL = REPAY_LV[tot.level];
+  const totBal = sum(rows, r => r.bal);
+  const color = i => CAT_COLORS[i % 5];
+
+  // ① 올해 납입 원금 큰 금액 + 한 줄 요약
+  const summary = planSum ? `목표 ${man(planSum)}만원의 ${pct(tot.rate)} 갚았어요${isCur ? ` · 경과율 ${pct(el)}` : ''}`
+                          : '연간 목표가 없어요 (대출을 눌러 계획 입력)';
+  const hero = heroHtml(`${Y}년 납입 원금 (${isCur ? `${fmtDate(last)} 기준` : '결산'})`, wonFull(sum(rows, r => r.act)), '원',
+    summary, planSum ? (tot.level === 'behind' ? 'bad' : 'good') : 'muted', `
+    ${planSum ? repayBar(tot.rate, el, TL.cls, !isCur) : ''}
+    <div class="cat-row" style="cursor:default"><span class="nm">이자</span><span class="amt wide">${man(sum(rows, r => r.int))}만원</span></div>
+    <div class="cat-row" style="cursor:default"><span class="nm">${isCur ? '현재 잔액' : '연말 잔액'}</span><span class="amt wide">${korMoney(totBal)}</span></div>
+    ${cumTot !== null ? `<div class="cat-row" style="cursor:default;border-bottom:0"><span class="nm">누적 상환률 <span class="muted" style="font-size:12px">최초 ${shortMoney(origSum)} 기준</span></span>
+      <span class="amt wide">${pct(cumTot)}</span></div>${cumBar(cumTot)}` : ''}`);
+
+  // ② 대출별: 잔액 도넛 + 누르면 펼쳐지는 목록
+  const list = rows.map((r, i) => {
+    const lv = REPAY_LV[r.lvRaw.level], open = state.loanExpand === r.x.id;
+    let h = `<div class="cat-row ${open ? 'open' : ''}" data-lexp="${r.x.id}">
+      <span class="dot" style="background:${color(i)}"></span>
+      <span class="nm">${esc(r.x.L.name)}${open ? ' ▾' : ''}</span>
+      <span class="sh">${totBal ? (r.bal / totBal * 100).toFixed(0) + '%' : ''}</span>
+      <span class="amt wide">${shortMoney(r.bal)}</span>
+      <span class="chg">${r.plan != null ? `<span class="${r.lvRaw.level === 'behind' ? 'bad' : 'good'}">${pct(r.lvRaw.rate)}</span>` : '<span class="muted">-</span>'}</span></div>`;
+    if (open) {
+      h += `<div class="sub-bars" style="border-color:${color(i)}">
+        <div class="bud-top"><span style="font-size:13px">${Y}년 납입</span><span class="badge ${lv.cls}">${lv.icon} ${r.plan != null ? lv.label : '목표 없음'}</span></div>
+        ${r.plan != null ? repayBar(r.lvRaw.rate, el, lv.cls, !isCur) : ''}
+        <div class="bud-meta"><span>납입 <b>${man(r.act)}</b>${r.plan != null ? ` / 목표 <b>${man(r.plan)}</b>` : ''}만원</span><span>이자 ${man(r.int)}만원</span></div>
+        ${r.cum !== null ? `<div class="bud-meta" style="margin-top:8px"><span>누적 상환 <b>${pct(r.cum)}</b></span>
+            <span class="muted">최초 ${shortMoney(r.orig)} 중 ${shortMoney(r.orig - r.bal)}</span></div>${cumBar(r.cum)}`
+          : `<p class="muted" style="margin:6px 0 0;font-size:12px">최초 대출금을 입력하면 누적 상환률이 나와요 (상세 → 정보 수정)</p>`}
+        <button class="link-btn sb-link loan-card" data-loan="${r.x.id}">계획·금리·상환내역 보기 ›</button></div>`;
+    }
+    return h;
+  }).join('');
+
+  return `
+  <div class="seg" style="margin-bottom:12px">
+    ${years.map(y => `<button data-lyear="${y}" class="${y === Y ? 'on' : ''}">${y}</button>`).join('')}
+  </div>
+  ${hero}
+  <div class="card">
+    ${rptHead('대출별', `${isCur ? '현재' : '연말'} 잔액 비중 · 누르면 펼쳐져요`)}
+    ${donutSVG(rows.map((r, i) => ({ v: r.bal, color: color(i), attr: `data-lexp="${r.x.id}" style="cursor:pointer"` })), `${isCur ? '현재' : '연말'} 잔액`, shortMoney(totBal), '대출별 잔액 비중')}
+    ${list}
+    <p class="muted" style="margin:6px 0 0;font-size:12px">오른쪽 %는 ${Y}년 목표 대비 납입률이에요.</p>
+  </div>`;
+}
+
+// 누적 상환률 막대 (경과율 표시 없음)
+function cumBar(rate) {
+  return `<div class="bud-bar cum"><div class="fill" style="width:${Math.min(rate, 1) * 100}%"></div></div>`;
+}
+
+function repayBar(rate, elapsed, cls, hideMark) {
+  return `<div class="bud-bar"><div class="fill ${cls}" style="width:${Math.min(rate || 0, 1) * 100}%"></div>
+    ${!hideMark ? `<div class="mark" style="left:${elapsed * 100}%"></div>` : ''}</div>`;
+}
+
+// ----- 대출 상세 -----
+function renderLoanDetail(L) {
+  const x = loanInfo(L);
+  const { lastY, last, plans, repaid, interest, fc } = x;
+  const curY = Number(lastY);
+  const pathEnd = {}; fc.path.forEach(p => { pathEnd[p.y] = p.end; });
+  const firstY = Math.min(curY, ...Object.keys(repaid).map(Number));
+  const matY = L.maturity ? Number(L.maturity.slice(0, 4)) : curY;
+  const lastPlanY = Math.max(curY, ...Object.keys(plans).map(Number));
+  const endY = Math.min(curY + 40, Math.max(matY, curY + 3, lastPlanY, fc.year ? Number(fc.year) : curY));
+  const years = []; for (let y = firstY; y <= endY; y++) years.push(String(y));
+  const mat = L.maturity ? L.maturity.slice(0, 4) : null;
+  const rates = (L.rates || []).slice().sort((a, b) => b.from.localeCompare(a.from));
+
+  // 연도별 표
+  const rows = years.map(y => {
+    const Y = Number(y), plan = plans[y], act = repaid[y] || 0;
+    const isPast = Y < curY, isCur = Y === curY;
+    const lvRaw = (isPast || isCur) ? Core.repayLevel(act, plan, isPast ? 1 : x.elapsed) : null;
+    const lv = lvRaw ? REPAY_LV[lvRaw.level] : null;
+    const endBal = isPast ? Core.balanceAt(state.txs, L.key, L.baseDate, L.baseBal, `${y}1231`) : pathEnd[y];
+    const planCell = state.planEdit
+      ? `<td><input class="plan-in" data-year="${y}" inputmode="numeric" value="${plan != null ? Math.round(plan / 10000) : ''}" placeholder="-"></td>`
+      : `<td>${plan != null ? man(plan) : '<span class="muted">-</span>'}</td>`;
+    return `<tr class="${isCur ? 'sel' : ''}"><td>${y}${isCur ? ' <span class="muted">(올해)</span>' : ''}</td>${planCell}
+      <td>${isPast || isCur ? man(act) : ''}</td>
+      <td>${lv && lvRaw.rate !== null ? `<span class="badge ${lv.cls}">${lv.icon}${pct(lvRaw.rate)}</span>` : ''}</td>
+      <td>${interest[y] ? man(interest[y]) : ''}</td>
+      <td>${endBal == null ? '' : (isPast ? man(endBal) : `<span class="muted">~${man(endBal)}</span>`)}</td></tr>`;
+  }).join('');
+
+  const repays = Core.loanTxs(state.txs, L.key).sort((a, b) => b.date.localeCompare(a.date));
+
+  return `
+  <button class="link-btn" id="btnLoanBack" style="padding:0 0 10px">← 대출 목록으로</button>
+
+  <div class="card">
+    <div class="card-head"><h2>현재 잔액</h2><button class="link-btn" id="btnLoanEdit" style="padding:0">✏️ 정보 수정</button></div>
+    <div class="loan-bal">${korMoney(x.balNow)}</div>
+    <p class="muted" style="margin:2px 0 8px">기준일 ${fmtDate(L.baseDate)} 잔액 ${korMoney(L.baseBal)}에서 이후 상환 실적을 반영</p>
+    <div class="kv"><span>상환 방식</span><b>${esc(L.method || '-')}</b></div>
+    ${L.origAmount ? `<div class="kv"><span>최초 대출금${L.origDate ? ` <span class="muted">(${fmtDate(L.origDate)})</span>` : ''}</span><b>${korMoney(L.origAmount)}</b></div>
+      <div class="kv"><span>누적 상환률</span><b>${pct(Math.max(0, Math.min(1, (L.origAmount - x.balNow) / L.origAmount)))}
+        <span class="muted" style="font-weight:400;font-size:12px">(${korMoney(L.origAmount - x.balNow)} 상환)</span></b></div>` : ''}
+    <div class="kv"><span>약정 만기일</span><b>${L.maturity ? fmtDate(L.maturity) : '-'}</b></div>
+    ${L.monthly ? `<div class="kv"><span>월 정기상환액</span><b>${won(L.monthly)}</b></div>` : ''}
+    <div class="kv"><span>거래내역 연결</span><b style="font-size:13px">${esc(L.key)}</b></div>
+    <div class="kv"><span>이자 연결</span><b style="font-size:13px">${esc(L.interestKey || '없음')}</b></div>
+  </div>
+
+  <div class="card">
+    <h2>완료 예상</h2>
+    ${fc.year ? `<div class="loan-bal">${fc.year}년</div>` : `<div class="loan-bal bad">계획 부족</div>
+      <div class="warn">${fc.stopY}년까지 계획을 모두 갚아도 <b>${korMoney(fc.short)}</b>이 남습니다. 아래 표에서 이후 연도 계획을 입력하세요.</div>`}
+    ${x.planFc && x.planFc.year && fc.year ? `<div class="kv"><span>${lastY}년 계획대로 갚았다면</span><b>${x.planFc.year}년
+      <span class="${Number(fc.year) < Number(x.planFc.year) ? 'good' : Number(fc.year) > Number(x.planFc.year) ? 'bad' : 'muted'}" style="font-size:12px">(실적 반영 시 ${yearDiffText(fc.year, x.planFc.year)})</span></b></div>` : ''}
+    ${mat ? `<div class="kv"><span>약정 만기</span><b>${mat}년${fc.year ? ` <span class="muted" style="font-size:12px;font-weight:400">(${yearDiffText(fc.year, mat)})</span>` : ''}</b></div>` : ''}
+    ${x.rateNow && fc.path.length > 1 ? `<div class="kv"><span>예상 잔여 이자 <span class="muted">(참고)</span></span><b>약 ${man(fc.interest)}만원</b></div>` : ''}
+    <div class="pace-box">
+      <div class="muted" style="font-size:12px;margin-bottom:4px">최근 12개월 상환 속도로 계속 갚는다면</div>
+      <div class="kv"><span>전체 속도 <span class="muted">(${man(x.pace.total)}만원/년)</span></span><b>${x.paceAll ? x.paceAll + '년' : '-'}</b></div>
+      <div class="kv"><span>자력 속도 <span class="muted">(${man(x.pace.self)}만원/년)</span></span><b>${x.paceSelf ? x.paceSelf + '년' : '갚기 어려움'}</b></div>
+      ${x.pace.ext && x.paceSelf && x.paceAll && x.paceSelf !== x.paceAll ? `<p class="bad" style="margin:2px 0 0;font-size:12px;text-align:right">외부자금이 없었다면 ${Number(x.paceSelf) - Number(x.paceAll)}년 늦어집니다</p>` : ''}
+      ${!x.extTotal ? `<p class="muted" style="margin:4px 0 0;font-size:12px">외부자금으로 갚은 상환이 있으면 아래 '상환·차입 내역'에서 표시하세요. 표시하면 자력 속도가 따로 계산됩니다.</p>` : ''}
+    </div>
+    <p class="muted" style="margin:6px 0 0">현재 잔액에서 올해 남은 계획(계획 − 실적)과 내년 이후 계획을 차례로 빼서 계산합니다.
+    더 많이 갚으면 앞당겨지고, 덜 갚으면 늦춰집니다.${L.monthly ? ' 계획이 없는 해는 월 정기상환액 × 12로 계산합니다.' : ''}
+    ${x.rateNow ? ' 이자는 현재 금리로 계산한 참고값입니다.' : ''}</p>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>연도별 상환계획 <span class="muted">(만원)</span></h2>
+      ${state.planEdit ? '' : `<button class="link-btn" id="btnPlanEdit" style="padding:0">✏️ 계획 입력</button>`}</div>
+    ${state.planEdit ? `<p class="muted" style="margin:0 0 6px">연도별로 갚을 <b>원금</b>을 만원 단위로 입력하세요. 빈칸은 계획 없음입니다.</p>` : ''}
+    <div class="table-wrap"><table class="loan-table">
+      <thead><tr><th>연도</th><th>계획</th><th>실적</th><th>달성</th><th>이자</th><th>연말잔액</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    ${state.planEdit ? `<button class="btn" id="btnPlanSave">계획 저장</button><button class="btn gray" id="btnPlanCancel">취소</button>`
+      : `<p class="muted" style="margin:6px 0 0">'~' 표시 연말잔액은 계획대로 갚는다고 가정한 예상값입니다. 올해 달성률은 경과율(${pct(x.elapsed)})과 비교합니다.</p>`}
+  </div>
+
+  <div class="card">
+    <h2>금리 이력</h2>
+    ${x.rateDue ? `<div class="warn">▲ 마지막 금리 입력(${fmtDate(x.rateNow.from)})부터 3개월이 지났습니다. 바뀐 금리가 있으면 추가하세요.</div>` : ''}
+    ${rates.length ? rates.map((r, i) => `<div class="kv"><span>${fmtDate(r.from)}부터 ${i === 0 ? '<span class="badge lv-ok">현재</span>' : ''}</span>
+        <span><b>${r.rate}%</b> <button class="link-btn" data-delrate="${r.from}" style="padding:0 0 0 10px;color:var(--sub)">✕</button></span></div>`).join('')
+      : '<p class="muted">입력된 금리가 없습니다.</p>'}
+    <div class="rate-add">
+      <input type="date" id="rateFrom" value="${toInputDate(todayStr())}">
+      <input id="rateVal" inputmode="decimal" placeholder="금리 %">
+      <button class="btn small" id="btnRateAdd">추가</button>
+    </div>
+  </div>
+
+  <div class="card" id="repayCard">
+    <div class="card-head"><h2>상환·차입 내역 <span class="muted">(${repays.length}건${x.extTotal ? `, 외부자금 ${man(x.extTotal)}만원` : ''})</span></h2>
+      <button class="link-btn" id="btnRepayList" style="padding:0">${state.showRepayList ? '닫기' : '펼치기'}</button></div>
+    ${state.showRepayList ? `<p class="muted" style="margin:0 0 4px;font-size:12px">부모님 등 외부에서 받은 돈으로 갚은 상환은 '외부자금 표시'를 누르세요.</p>` +
+      repays.map(t => renderRepayRow(t)).join('') : ''}
+  </div>`;
+}
+
+// 상환 내역 한 줄 (+ 외부자금 표시/입력)
+function renderRepayRow(t) {
+  const e = state.extFunds[t.sig];
+  const label = esc(t.item.replace(/^\d+-[^(]*/, '').replace(/^\((.*)\)$/, '$1') || t.item);
+  let html = `<div class="tx ${e ? 'tx-ext' : ''}"><div class="tx-top"><span>${fmtDate(t.date)} · ${label}</span>
+    <b class="${t.type === 'borrow' ? 'bad' : ''}">${t.type === 'borrow' ? '+' : ''}${won(t.money)}</b></div>
+    ${t.memo ? `<div class="muted">${esc(t.memo)}</div>` : ''}`;
+  if (t.type === 'loanRepay') {
+    if (state.extEdit === t.sig) {
+      html += `<div class="ext-edit">
+        <div class="form-2">
+          <label>외부자금 금액 (원)<input id="extAmt" inputmode="numeric" value="${e ? e.amount : t.money}"></label>
+          <label>출처<input id="extSrc" value="${esc(e ? e.source : '')}" placeholder="예: 부모님"></label>
+        </div>
+        <div class="chips">${['부모님', '상속', '처가', '기타'].map(s => `<button class="chip" data-extsrc="${s}">${s}</button>`).join('')}</div>
+        <div class="btn-row"><button class="btn small" id="btnExtSave">저장</button><button class="btn gray small" id="btnExtCancel">취소</button>
+          ${e ? `<button class="btn gray small" id="btnExtDel" style="color:var(--red)">표시 해제</button>` : ''}</div>
+      </div>`;
+    } else if (e) {
+      html += `<button class="ext-tag" data-ext="${esc(t.sig)}">🤝 외부자금 ${man(Math.min(e.amount, t.money))}만원${e.source ? ' · ' + esc(e.source) : ''} ✏️</button>`;
+    } else {
+      html += `<button class="link-btn" data-ext="${esc(t.sig)}" style="padding:2px 0 0;font-size:12px">＋ 외부자금 표시</button>`;
+    }
+  }
+  return html + '</div>';
+}
+
+// ----- 대출 등록/수정 폼 -----
+function renderLoanForm() {
+  const f = state.loanForm;
+  const L = f.id ? state.loans[f.id] : {};
+  const keys = Core.allLoanKeys(state.txs);
+  const opts = Core.interestOptions(state.txs);
+  const key = L.key || f.key || keys[0] || '';
+  const name = L.name || f.name || key.replace(/^\d+-/, '');
+  const ikey = f.id ? (L.interestKey || '') : Core.guessInterest(name, opts);
+  const { last } = periodInfo();
+  return `
+  <div class="card form">
+    <label>대출명<input id="lf-name" value="${esc(name)}"></label>
+    <label>거래내역 연결 키 <span class="muted">(상환 실적을 가져올 항목)</span>
+      <select id="lf-key">${keys.map(k => `<option ${k === key ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
+    <label>이자 항목 <span class="muted">(자동 추천, 확인하세요)</span>
+      <select id="lf-int"><option value="">(없음)</option>${opts.map(o => `<option ${o === ikey ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>
+    <label>상환 방식<select id="lf-method">${METHODS.map(m => `<option ${m === L.method ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+    <div class="form-2">
+      <label>최초 대출금액 (원)<input id="lf-orig" inputmode="numeric" value="${L.origAmount || ''}" placeholder="예: 300000000"></label>
+      <label>대출 실행일<input type="date" id="lf-odate" value="${toInputDate(L.origDate || '')}"></label>
+    </div>
+    <p class="muted" id="lf-orig-kor" style="margin:-4px 0 8px">${L.origAmount ? '= ' + korMoney(L.origAmount) : '누적 상환률(최초 대출금 중 갚은 비율) 계산에 씁니다.'}</p>
+    <div class="form-2">
+      <label>기준일<input type="date" id="lf-bdate" value="${toInputDate(L.baseDate || last)}"></label>
+      <label>기준일 잔액 (원)<input id="lf-bbal" inputmode="numeric" value="${L.baseBal || ''}" placeholder="예: 120000000"></label>
+    </div>
+    <p class="muted" id="lf-bbal-kor" style="margin:-4px 0 8px">${L.baseBal ? '= ' + korMoney(L.baseBal) : '기준일 잔액은 그날 상환까지 반영된 잔액입니다.'}</p>
+    <label>약정 만기일<input type="date" id="lf-mat" value="${toInputDate(L.maturity || '')}"></label>
+    <label>월 정기상환액 (원, 선택)<input id="lf-monthly" inputmode="numeric" value="${L.monthly || ''}" placeholder="예: 333330"></label>
+    <p class="muted" style="margin:-4px 0 8px">연도별 계획을 입력하지 않은 해는 이 금액 × 12개월로 완료일을 계산합니다.</p>
+    ${f.id ? '' : `<div class="form-2">
+      <label>현재 금리 (%, 선택)<input id="lf-rate" inputmode="decimal" placeholder="예: 4.25"></label>
+      <label>금리 적용 시작일<input type="date" id="lf-rfrom" value="${toInputDate(todayStr())}"></label></div>`}
+    <button class="btn" id="btnLoanSave">저장</button>
+    <button class="btn gray" id="btnLoanCancel">취소</button>
+    ${f.id ? `<button class="link-btn" id="btnLoanDelete" style="color:var(--red)">이 대출 삭제</button>` : ''}
+  </div>`;
+}
+
+async function saveLoan(id, L) {
+  await DB.put('loans', id, L);
+  state.loans[id] = L;
+}
+
+function bindLoan() {
+  if (state.tab !== 'loan') return;
+  const $ = id => document.getElementById(id);
+
+  // 목록
+  app.querySelectorAll('.loan-card[data-loan]').forEach(c => c.onclick = () => {
+    state.loanId = c.dataset.loan; state.showRepayList = false;
+    history.pushState({ loan: true }, ''); render(); window.scrollTo(0, 0);
+  });
+  app.querySelectorAll('[data-newloan]').forEach(b => b.onclick = () => {
+    state.loanForm = { key: b.dataset.newloan || '' };
+    history.pushState({ form: true }, ''); render(); window.scrollTo(0, 0);
+  });
+  if ($('btnShortAll')) $('btnShortAll').onclick = () => { state.showShortAll = !state.showShortAll; render(); };
+  app.querySelectorAll('[data-lyear]').forEach(b => b.onclick = () => { state.loanYear = b.dataset.lyear; render(); });
+  app.querySelectorAll('[data-lexp]').forEach(el => el.onclick = () => {
+    const y = window.scrollY; state.loanExpand = state.loanExpand === el.dataset.lexp ? null : el.dataset.lexp; render(); window.scrollTo(0, y);
+  });
+  if ($('chkPrepaid')) $('chkPrepaid').onchange = () => { state.includePrepaid = $('chkPrepaid').checked; render(); };
+
+  // 폼
+  if ($('btnLoanSave')) {
+    const digits = el => { el.value = el.value.replace(/[^0-9]/g, ''); };
+    $('lf-bbal').oninput = () => { digits($('lf-bbal')); const v = Number($('lf-bbal').value); $('lf-bbal-kor').textContent = v ? '= ' + korMoney(v) : ''; };
+    $('lf-monthly').oninput = () => digits($('lf-monthly'));
+    $('lf-orig').oninput = () => { digits($('lf-orig')); const v = Number($('lf-orig').value); $('lf-orig-kor').textContent = v ? '= ' + korMoney(v) : ''; };
+    $('lf-key').onchange = () => { if (!state.loanForm.id) $('lf-name').value = $('lf-key').value.replace(/^\d+-/, ''); };
+    $('btnLoanCancel').onclick = () => history.back();
+    $('btnLoanSave').onclick = async () => {
+      const f = state.loanForm, old = f.id ? state.loans[f.id] : {};
+      const L = {
+        ...old,
+        name: $('lf-name').value.trim(), key: $('lf-key').value, interestKey: $('lf-int').value,
+        method: $('lf-method').value, baseDate: fromInputDate($('lf-bdate').value), baseBal: Number($('lf-bbal').value) || 0,
+        maturity: fromInputDate($('lf-mat').value), monthly: Number($('lf-monthly').value) || 0,
+        origAmount: Number($('lf-orig').value) || 0, origDate: fromInputDate($('lf-odate').value),
+        rates: old.rates || [], plans: old.plans || {}
+      };
+      if (!L.name || !L.key || !L.baseDate || !L.baseBal) { toast('대출명, 기준일, 기준일 잔액은 꼭 입력하세요.'); return; }
+      if (!f.id && $('lf-rate').value) {
+        const r = parseFloat($('lf-rate').value);
+        if (r > 0 && r < 30) L.rates = [{ from: fromInputDate($('lf-rfrom').value) || todayStr(), rate: r }];
+      }
+      const id = f.id || 'L' + Date.now();
+      try { await saveLoan(id, L); } catch (e) { toast('저장 실패: ' + e.message); return; }
+      state.loanForm = null;
+      if (f.id) { history.back(); }                       // 수정: 상세 화면으로 돌아감
+      else { state.loanId = id; history.replaceState({ loan: true }, ''); render(); window.scrollTo(0, 0); }
+      toast('저장했습니다.');
+    };
+    if ($('btnLoanDelete')) $('btnLoanDelete').onclick = async () => {
+      const id = state.loanForm.id;
+      if (!confirm(`'${state.loans[id].name}' 대출 정보를 삭제할까요? (거래내역은 지워지지 않습니다)`)) return;
+      await DB.del('loans', id);
+      delete state.loans[id];
+      state.loanForm = null; state.loanId = null;
+      history.go(-2);   // 폼과 상세 화면을 함께 닫기
+      setTimeout(render, 50);
+      toast('삭제했습니다.');
+    };
+    return;
+  }
+
+  // 상세
+  if (!$('btnLoanBack')) return;
+  const id = state.loanId, L = state.loans[id];
+  $('btnLoanBack').onclick = () => history.back();
+  $('btnLoanEdit').onclick = () => { state.loanForm = { id }; history.pushState({ form: true }, ''); render(); window.scrollTo(0, 0); };
+  $('btnRepayList').onclick = () => { state.showRepayList = !state.showRepayList; state.extEdit = null; render(); };
+
+  // 외부자금 표시: 화면을 다시 그린 뒤 같은 위치가 보이도록 스크롤 유지
+  const keepScroll = fn => async () => { const y = window.scrollY; await fn(); window.scrollTo(0, y); };
+  app.querySelectorAll('[data-ext]').forEach(b => b.onclick = keepScroll(() => { state.extEdit = b.dataset.ext; render(); }));
+  app.querySelectorAll('[data-extsrc]').forEach(b => b.onclick = () => { $('extSrc').value = b.dataset.extsrc; });
+  if ($('extAmt')) $('extAmt').oninput = () => { $('extAmt').value = $('extAmt').value.replace(/[^0-9]/g, ''); };
+  if ($('btnExtCancel')) $('btnExtCancel').onclick = keepScroll(() => { state.extEdit = null; render(); });
+  if ($('btnExtSave')) $('btnExtSave').onclick = keepScroll(async () => {
+    const amount = Number($('extAmt').value) || 0;
+    if (amount <= 0) { toast('외부자금 금액을 입력하세요.'); return; }
+    const val = { amount, source: $('extSrc').value.trim() };
+    await DB.put('extFunds', state.extEdit, val);
+    state.extFunds[state.extEdit] = val; state.extEdit = null;
+    render(); toast('외부자금으로 표시했습니다.');
+  });
+  if ($('btnExtDel')) $('btnExtDel').onclick = keepScroll(async () => {
+    await DB.del('extFunds', state.extEdit);
+    delete state.extFunds[state.extEdit]; state.extEdit = null;
+    render(); toast('외부자금 표시를 해제했습니다.');
+  });
+  if ($('btnPlanEdit')) $('btnPlanEdit').onclick = () => { state.planEdit = true; render(); };
+  if ($('btnPlanCancel')) $('btnPlanCancel').onclick = () => { state.planEdit = false; render(); };
+  app.querySelectorAll('.plan-in').forEach(i => i.oninput = () => { i.value = i.value.replace(/[^0-9]/g, ''); });
+  if ($('btnPlanSave')) $('btnPlanSave').onclick = async () => {
+    const plans = {};
+    app.querySelectorAll('.plan-in').forEach(i => { if (i.value !== '') plans[i.dataset.year] = Number(i.value) * 10000; });
+    await saveLoan(id, { ...L, plans });
+    state.planEdit = false; render(); toast('상환계획을 저장했습니다.');
+  };
+  $('btnRateAdd').onclick = async () => {
+    const from = fromInputDate($('rateFrom').value), r = parseFloat($('rateVal').value);
+    if (!from || !(r > 0 && r < 30)) { toast('적용 시작일과 금리(%)를 입력하세요.'); return; }
+    const rates = (L.rates || []).filter(x => x.from !== from).concat([{ from, rate: r }]);
+    await saveLoan(id, { ...L, rates }); render(); toast(`금리 ${r}%를 추가했습니다.`);
+  };
+  app.querySelectorAll('[data-delrate]').forEach(b => b.onclick = async () => {
+    if (!confirm(`${fmtDate(b.dataset.delrate)} 금리를 삭제할까요?`)) return;
+    await saveLoan(id, { ...L, rates: (L.rates || []).filter(x => x.from !== b.dataset.delrate) }); render();
+  });
+}
+
+/* =====================================================================
+   7단계: 자산 현황 + AI 상담 화면
+   ===================================================================== */
+const GROUP_ICON = { '현금성': '💵', '저축': '🏦', '투자': '📈', '부동산': '🏠', '기타': '📎', '제외': '🚫' };
+const isValuation = g => g === '투자' || g === '부동산';   // 평가액을 직접 갱신하는 분류
+
+// 계좌별 설정(없으면 추천 분류) + 현재 금액
+function assetRows() {
+  return Core.assetAccounts(state.txs).map(a => {
+    const cfg = state.assets[a.id] || {};
+    const group = cfg.group || Core.guessGroup(a.id);
+    const v = Core.assetValue(state.txs, a.id, cfg.snaps);
+    return { ...a, group, snaps: cfg.snaps || [], v };
+  });
+}
+
+// 자산·대출·순자산 요약 (AI 요약에서도 사용)
+function assetSummary() {
+  const rows = assetRows().filter(r => r.group !== '제외');
+  const byGroup = {};
+  rows.forEach(r => { if (r.v) byGroup[r.group] = (byGroup[r.group] || 0) + r.v.value; });
+  const totAsset = Object.values(byGroup).reduce((s, v) => s + v, 0);
+  const loans = Object.values(state.loans).map(L => ({ L, ...loanInfo(L) }));
+  const loanBal = loans.reduce((s, x) => s + x.balNow, 0);
+  const regKeys = loans.map(x => x.L.key);
+  const shortOut = Core.shortTermList(state.txs, [...regKeys, ...Core.loanCandidates(state.txs)])
+    .filter(s => s.out > 0).reduce((s, x) => s + x.out, 0);
+  const missing = rows.filter(r => !r.v);
+  return { rows, byGroup, totAsset, loans, loanBal, shortOut, net: totAsset - loanBal - shortOut, missing };
+}
+
+function renderAsset() {
+  if (!state.txs.length) return renderNoData();
+  const S = assetSummary();
+  const all = assetRows();
+  const today = todayStr();
+  const groups = Core.ASSET_GROUPS.filter(g => all.some(r => r.group === g));
+
+  let html = `
+  <div class="card">
+    <h2>자산 현황 <span class="muted">(${fmtDate(Core.latestDate(state.txs))} 거래까지 반영)</span></h2>
+    ${Core.ASSET_GROUPS.filter(g => S.byGroup[g]).map(g => `<div class="kv"><span>${GROUP_ICON[g]} ${g}</span><b>${korMoney(S.byGroup[g])}</b></div>`).join('')}
+    <div class="kv strong-kv"><span>총자산</span><b>${korMoney(S.totAsset)}</b></div>
+    <div class="kv"><span>장기 대출 잔액 <span class="muted">(등록 ${S.loans.length}건)</span></span><b class="bad">−${korMoney(S.loanBal)}</b></div>
+    ${S.shortOut ? `<div class="kv"><span>단기 차입 미상환</span><b class="bad">−${korMoney(S.shortOut)}</b></div>` : ''}
+    <div class="kv strong-kv"><span>순자산</span><b>${korMoney(S.net)}</b></div>
+    ${S.missing.length ? `<div class="warn">잔액을 입력하지 않은 계좌 ${S.missing.length}개(${S.missing.map(r => esc(r.id)).join(', ')})는 합계에서 빠졌습니다. 아래에서 계좌를 눌러 입력하세요.</div>` : ''}
+    <p class="muted" style="margin:6px 0 0;font-size:12px">카드 미결제 금액은 포함하지 않습니다.</p>
+  </div>`;
+
+  groups.forEach(g => {
+    const rows = all.filter(r => r.group === g);
+    html += `<div class="card"><h2>${GROUP_ICON[g]} ${g} <span class="muted">${g === '제외' ? '(합계에서 뺀 계좌)' : isValuation(g) ? '(평가액 직접 갱신)' : '(기준 잔액 + 이후 입출금)'}</span></h2>
+      ${rows.map(r => renderAssetRow(r, today)).join('')}</div>`;
+  });
+
+  html += renderAiCard();
+  return html;
+}
+
+function renderAssetRow(r, today) {
+  const val = isValuation(r.group);
+  const stale = val && r.v && r.group === '투자' && Core.addMonths(r.v.snap.date, 1) < today;
+  let html = `<div class="asset-row" data-asset="${esc(r.id)}">
+    <div class="bud-top"><b>${esc(r.id)}</b><b>${r.v ? korMoney(r.v.value) : '<span class="muted" style="font-weight:400">입력 필요 ›</span>'}</b></div>
+    ${r.v ? `<div class="muted" style="font-size:12px">${fmtDate(r.v.snap.date)} ${val ? '평가액' : '잔액'} ${korMoney(r.v.snap.value)}${r.v.after ? ` · 이후 입출금 ${r.v.after > 0 ? '+' : '−'}${korMoney(Math.abs(r.v.after))}` : ''}
+      ${stale ? ' <span class="badge lv-watch">▲ 평가액 갱신</span>' : ''}</div>` : ''}
+  </div>`;
+  if (state.assetEdit === r.id) {
+    const snaps = r.snaps.slice().sort((a, b) => b.date.localeCompare(a.date));
+    html += `<div class="ext-edit" style="margin-bottom:8px">
+      <label>분류<select id="asGroup">${Core.ASSET_GROUPS.map(g => `<option ${g === r.group ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+      <p class="muted" style="font-size:12px;margin:6px 0">${val
+        ? '평가 시점의 평가액(시세 반영 금액)을 입력하세요. 이후 입금·출금은 자동으로 더하고 뺍니다. 시세가 바뀌면 새 기록을 추가하세요.'
+        : '그 날짜 거래까지 반영된 통장 잔액을 한 번 입력하면, 이후 거래가 자동으로 반영됩니다. 실제 잔액과 차이가 나면 새 기록을 추가하세요.'}</p>
+      ${snaps.map(s => `<div class="kv"><span>${fmtDate(s.date)}</span><span><b>${won(s.value)}</b>
+        <button class="link-btn" data-delsnap="${s.date}" style="padding:0 0 0 10px;color:var(--sub)">✕</button></span></div>`).join('')}
+      <div class="rate-add">
+        <input type="date" id="asDate" value="${toInputDate(Core.latestDate(state.txs) > today ? Core.latestDate(state.txs) : today)}">
+        <input id="asVal" inputmode="numeric" placeholder="${val ? '평가액' : '잔액'} (원)">
+        <button class="btn small" id="btnSnapAdd">추가</button>
+      </div>
+      <p class="muted" id="asValKor" style="font-size:12px;margin:4px 0 0"></p>
+      <button class="link-btn" id="btnAssetClose">닫기</button>
+    </div>`;
+  }
+  return html;
+}
+
+async function saveAsset(id, cfg) {
+  await DB.put('assets', id, cfg);
+  state.assets[id] = cfg;
+}
+
+/* ----- AI 상담 (요약 복사 방식) ----- */
+const AI_TYPES = {
+  check:  { label: '자금현황 점검', inc: ['assets', 'invest', 'loans', 'cash', 'cats', 'capacity'],
+            q: '아래는 우리 가족의 재무 현황입니다. 현금흐름, 비상자금이 충분한지, 자산 배분, 부채 수준을 점검하고 개선할 점을 우선순위대로 알려주세요.' },
+  invest: { label: '투자계획 의견', inc: ['assets', 'invest', 'loans', 'cash'],
+            q: '아래 재무 현황을 보고 앞으로 1~3년 투자계획에 대한 의견을 주세요. 대출 상환과 투자 중 무엇을 먼저 할지, 위험 수준별 선택지와 그 근거를 함께 알려주세요.' },
+  loan:   { label: '대출 상환전략', inc: ['loans', 'capacity', 'cash', 'assets'],
+            q: '아래 대출 현황(잔액·금리·상환계획·실적)과 상환능력을 보고 중도상환 우선순위, 금리 변동 대응, 현실적인 연도별 상환계획을 제안해 주세요.' },
+  spend:  { label: '지출 개선', inc: ['cash', 'cats', 'budget'],
+            q: '아래 연도별 수입·지출과 대분류별 지출 추이를 보고 줄일 수 있는 항목과 구체적인 방법, 내년 예산 배분 의견을 알려주세요.' },
+  custom: { label: '직접 질문', inc: ['assets', 'loans', 'cash'], q: '' }
+};
+const AI_INC = { assets: '보유자금', invest: '투자·부동산', loans: '대출', cash: '연도별 수입·지출', cats: '대분류 지출', budget: '올해 예산', capacity: '상환능력' };
+const AI_LINKS = [['Claude 열기', 'https://claude.ai/new'], ['ChatGPT 열기', 'https://chatgpt.com/']];
+
+function aiState() {
+  if (!state.ai) state.ai = { type: 'check', inc: Object.fromEntries(AI_TYPES.check.inc.map(k => [k, true])), extra: '' };
+  return state.ai;
+}
+
+// AI에 붙여넣을 요약문 만들기 (금액 만원, 메모·사람 이름 제외)
+function buildAiText() {
+  const ai = aiState(), inc = ai.inc;
+  const { last, lastY, cutoff } = periodInfo();
+  const M = v => man(v);
+  const out = [];
+  const t = AI_TYPES[ai.type];
+  if (t.q) out.push(t.q);
+  if (ai.extra.trim()) out.push(`\n[추가로 궁금한 점]\n${ai.extra.trim()}`);
+  const earners = new Set(state.txs.filter(x => x.type === 'income' && /월급|급여/.test(x.cat)).map(x => x.cat)).size;
+  out.push(`\n[기본 정보] 한국 거주 가정${earners ? `, 근로소득자 ${earners}명` : ''}, 금액 단위 만원, 자료 기준일 ${fmtDate(last)}`);
+  const S = assetSummary();
+
+  if (inc.assets) {
+    out.push('\n[보유자금]');
+    S.rows.filter(r => r.v && !isValuation(r.group)).forEach(r => out.push(`- ${r.id} (${r.group}): ${M(r.v.value)}`));
+    ['현금성', '저축', '기타'].forEach(g => { if (S.byGroup[g]) out.push(`· ${g} 합계: ${M(S.byGroup[g])}`); });
+    out.push(`· 총자산 ${M(S.totAsset)}, 대출 ${M(S.loanBal + S.shortOut)}, 순자산 ${M(S.net)}`);
+    if (S.missing.length) out.push(`· (잔액 미입력 계좌 ${S.missing.length}개는 제외)`);
+  }
+  if (inc.invest) {
+    out.push('\n[투자·부동산]');
+    const inv = S.rows.filter(r => r.v && isValuation(r.group));
+    if (!inv.length) out.push('- 평가액 입력 없음');
+    inv.forEach(r => out.push(`- ${r.id} (${r.group}): ${M(r.v.value)} (${fmtDate(r.v.snap.date)} 평가 기준)`));
+  }
+  if (inc.loans) {
+    out.push('\n[대출]');
+    if (!S.loans.length) out.push('- 등록된 장기 대출 없음');
+    S.loans.forEach(x => {
+      const L = x.L, plan = x.plans[lastY];
+      out.push(`- ${L.name}: 잔액 ${M(x.balNow)}, ${L.method || ''}, 금리 ${x.rateNow ? x.rateNow.rate + '%' : '미입력'}` +
+        `${L.maturity ? `, 만기 ${fmtDate(L.maturity)}` : ''}, ${lastY}년 원금상환 ${M(x.actualCur)}${plan ? `(계획 ${M(plan)})` : ''}` +
+        `, ${lastY}년 이자 ${M(x.interest[lastY] || 0)}, 완료예상 ${x.fc.year ? x.fc.year + '년' : '계획 부족'}` +
+        `${x.extTotal ? `, 외부자금 상환 누적 ${M(x.extTotal)}` : ''}`);
+      const fut = Object.keys(x.plans).filter(y => y > lastY).sort();
+      if (fut.length) out.push(`  · 상환계획: ${fut.map(y => `${y}년 ${M(x.plans[y])}`).join(', ')}`);
+    });
+    if (S.shortOut) out.push(`- 단기 차입 미상환: ${M(S.shortOut)}`);
+  }
+  if (inc.cash) {
+    const { years, rows } = Core.yearSummary(state.txs, 'full', cutoff);
+    out.push(`\n[연도별 수입·지출] (${lastY}년은 ${fmtDate(last).slice(5)}까지)`);
+    years.forEach(y => out.push(`- ${y}년: 근로소득 ${M(rows.work[y] || 0)}, 기타수입 ${M(rows.otherIncome[y] || 0)}, 지출 ${M(rows.expense[y] || 0)}, 수지 ${M(rows.net[y] || 0)}`));
+    out.push('· 지출에는 육아·자동차 정액이체(선지출)가 빠져 있음');
+  }
+  if (inc.cats) {
+    const { years, cats } = Core.expensePivot(state.txs, 'full', cutoff);
+    out.push(`\n[대분류별 지출] (${years.join(' / ')})`);
+    Object.keys(cats).sort((a, b) => (cats[b][lastY] || 0) - (cats[a][lastY] || 0))
+      .forEach(c => out.push(`- ${c}: ${years.map(y => M(cats[c][y] || 0)).join(' / ')}`));
+  }
+  if (inc.budget) {
+    const b = state.budgets[lastY];
+    out.push(`\n[${lastY}년 예산 대비 실적] (경과율 ${pct(Core.elapsedRate(lastY, last))})`);
+    if (!b) out.push('- 예산 미입력');
+    else {
+      const { cats } = Core.expensePivot(state.txs, 'full');
+      Object.keys(b).forEach(c => { const s = (cats[c] || {})[lastY] || 0; out.push(`- ${c}: 예산 ${M(b[c])}, 실적 ${M(s)} (${pct(s / b[c])})`); });
+    }
+  }
+  if (inc.capacity && S.loans.length) {
+    const ls = Object.values(state.loans);
+    const { years, R } = Core.capacity(state.txs, ls.map(L => L.key), ls.map(L => L.interestKey).filter(Boolean), state.extFunds, true);
+    out.push('\n[상환능력] (자력상환 = 원금상환 − 외부자금, 부담률 = (자력상환+이자)÷근로소득, 여력 = 근로소득 − 지출 전체(선지출 포함))');
+    years.forEach(y => out.push(`- ${y}년: 원금 ${M(R.repaid[y] || 0)}, 외부자금 ${M(R.ext[y] || 0)}, 자력 ${M(R.self[y] || 0)}, 이자 ${M(R.interest[y] || 0)}, 부담률 ${R.burden[y] == null ? '-' : pct(R.burden[y])}, 여력 ${M(R.room[y] || 0)}`));
+  }
+  out.push('\n[답변 형식] 1) 핵심 요약 3줄  2) 근거(위 숫자 인용)  3) 실행할 일을 우선순위대로  4) 판단에 더 필요한 정보');
+  return out.join('\n');
+}
+
+function renderAiCard() {
+  const ai = aiState();
+  const text = buildAiText();
+  return `
+  <div class="card" id="aiCard">
+    <h2>🤖 AI 상담 <span class="muted">(요약 복사 → Claude·ChatGPT에 붙여넣기)</span></h2>
+    <div class="chips">${Object.entries(AI_TYPES).map(([k, t]) => `<button class="chip ${ai.type === k ? 'chip-on' : ''}" data-aitype="${k}">${t.label}</button>`).join('')}</div>
+    <div class="muted" style="font-size:12px;margin:4px 0">포함할 자료</div>
+    <div class="chips">${Object.entries(AI_INC).map(([k, l]) => `<label class="chip chk-chip"><input type="checkbox" data-aiinc="${k}" ${ai.inc[k] ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+    <textarea id="aiExtra" class="search" rows="3" placeholder="${ai.type === 'custom' ? '질문을 입력하세요' : '추가로 묻고 싶은 내용 (선택)'}">${esc(ai.extra)}</textarea>
+    <div class="muted" style="font-size:12px;margin:10px 0 4px">미리보기 <span id="aiLen">(${text.length.toLocaleString()}자)</span> · 메모와 가족 이름은 넣지 않습니다</div>
+    <textarea id="aiText" class="ai-preview" readonly>${esc(text)}</textarea>
+    <button class="btn" id="btnAiCopy">📋 요약 복사</button>
+    <div class="btn-row" style="margin-top:8px">${AI_LINKS.map(([l, u]) => `<a class="btn gray small link-a" href="${u}" target="_blank" rel="noopener">${l}</a>`).join('')}</div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">복사한 뒤 앱을 열고 입력창을 길게 눌러 '붙여넣기' 하세요. 이 앱은 자료를 밖으로 보내지 않으며, 직접 붙여넣은 내용만 AI에 전달됩니다.</p>
+  </div>`;
+}
+
+function bindAsset() {
+  if (state.tab !== 'asset') return;
+  const $ = id => document.getElementById(id);
+  const keep = fn => async (...a) => { const y = window.scrollY; await fn(...a); window.scrollTo(0, y); };
+
+  app.querySelectorAll('.asset-row[data-asset]').forEach(r => r.onclick = keep(() => {
+    state.assetEdit = state.assetEdit === r.dataset.asset ? null : r.dataset.asset; render();
+  }));
+  if ($('btnAssetClose')) $('btnAssetClose').onclick = keep(() => { state.assetEdit = null; render(); });
+  if ($('asGroup')) $('asGroup').onchange = keep(async () => {
+    const id = state.assetEdit, cfg = state.assets[id] || { snaps: [] };
+    await saveAsset(id, { ...cfg, group: $('asGroup').value }); render();
+  });
+  if ($('asVal')) $('asVal').oninput = () => {
+    $('asVal').value = $('asVal').value.replace(/[^0-9]/g, '');
+    $('asValKor').textContent = $('asVal').value ? '= ' + korMoney(Number($('asVal').value)) : '';
+  };
+  if ($('btnSnapAdd')) $('btnSnapAdd').onclick = keep(async () => {
+    const id = state.assetEdit, date = fromInputDate($('asDate').value), value = Number($('asVal').value);
+    if (!date || $('asVal').value === '') { toast('날짜와 금액을 입력하세요.'); return; }
+    const cfg = state.assets[id] || {};
+    const group = cfg.group || Core.guessGroup(id);
+    const snaps = (cfg.snaps || []).filter(s => s.date !== date).concat([{ date, value }]);
+    await saveAsset(id, { ...cfg, group, snaps }); render(); toast('기록을 추가했습니다.');
+  });
+  app.querySelectorAll('[data-delsnap]').forEach(b => b.onclick = keep(async () => {
+    const id = state.assetEdit, cfg = state.assets[id];
+    if (!confirm(`${fmtDate(b.dataset.delsnap)} 기록을 삭제할까요?`)) return;
+    await saveAsset(id, { ...cfg, snaps: cfg.snaps.filter(s => s.date !== b.dataset.delsnap) }); render();
+  }));
+
+  // AI 상담
+  const ai = aiState();
+  const refresh = () => { const t = buildAiText(); $('aiText').value = t; $('aiLen').textContent = `(${t.length.toLocaleString()}자)`; };
+  app.querySelectorAll('[data-aitype]').forEach(b => b.onclick = keep(() => {
+    ai.type = b.dataset.aitype;
+    ai.inc = Object.fromEntries(AI_TYPES[ai.type].inc.map(k => [k, true]));
+    render();
+  }));
+  app.querySelectorAll('[data-aiinc]').forEach(c => c.onchange = () => { ai.inc[c.dataset.aiinc] = c.checked; refresh(); });
+  if ($('aiExtra')) $('aiExtra').oninput = () => { ai.extra = $('aiExtra').value; refresh(); };
+  if ($('btnAiCopy')) $('btnAiCopy').onclick = async () => {
+    const text = $('aiText').value;
+    if (ai.type === 'custom' && !ai.extra.trim()) { toast('질문을 먼저 입력하세요.'); return; }
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) { $('aiText').select(); document.execCommand('copy'); }   // 예전 방식으로 다시 시도
+    toast('복사했습니다. AI 앱에 붙여넣으세요.');
+  };
+}
+
+/* =====================================================================
+   3단계: 소분류 분석 화면
+   ===================================================================== */
+const METRICS = {
+  amount: { label: '금액', unit: '만원', val: b => (b ? b.sum : 0), fmt: v => man(v) },
+  count:  { label: '건수', unit: '건',   val: b => (b ? b.n : 0),   fmt: v => Math.round(v).toLocaleString('ko-KR') },
+  avg:    { label: '건당 평균', unit: '원', val: b => (b && b.n ? b.sum / b.n : 0), fmt: v => Math.round(v).toLocaleString('ko-KR') }
+};
+
+// 대분류를 눌렀을 때: 소분류 화면 열기 (휴대폰 '뒤로' 버튼으로 돌아올 수 있게 기록)
+function openSub(cat) {
+  state.subCat = cat;
+  state.subSel = []; state.subColor = {}; state.subSearch = '';
+  state.subShowAll = false; state.subSum = false; state.txView = null;
+  history.pushState({ sub: true }, '');
+  render();
+  window.scrollTo(0, 0);
+}
+// 휴대폰 '뒤로' 버튼: 열려 있는 하위 화면을 하나씩 닫음
+window.addEventListener('popstate', () => {
+  if (state.subCat) { state.subCat = null; render(); }
+  else if (state.loanForm) { state.loanForm = null; render(); }
+  else if (state.loanId) { state.loanId = null; state.planEdit = false; render(); }
+});
+
+// 소분류 선택/해제 (색은 비어 있는 가장 작은 번호를 배정)
+function toggleSub(name) {
+  const i = state.subSel.indexOf(name);
+  if (i >= 0) {
+    state.subSel.splice(i, 1);
+    delete state.subColor[name];
+  } else {
+    if (state.subSel.length >= MAX_SEL) { toast(`최대 ${MAX_SEL}개까지 고를 수 있습니다.`); return; }
+    const used = Object.values(state.subColor);
+    let slot = 1; while (used.includes(slot)) slot++;
+    state.subSel.push(name);
+    state.subColor[name] = slot;
+  }
+  state.txView = null;
+  render();
+}
+
+// 화면 아래 잠깐 뜨는 안내 문구
+function toast(msg) {
+  let t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._timer); t._timer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+// 비교할 줄(시리즈) 만들기: 선택 없음 → 대분류 전체 / 합계 보기 → 선택 합계 / 그 외 → 소분류별
+function subSeries(stats, sameStats) {
+  const cat = state.subCat, sel = state.subSel;
+  const pick = (list, names) => list.filter(s => names.includes(s.sub));
+  if (!sel.length) {
+    return [{ name: `${cat} 전체`, color: 'var(--s1)', st: Core.combineStats(stats), same: Core.combineStats(sameStats),
+              pred: t => t.cat === cat }];
+  }
+  if (state.subSum && sel.length > 1) {
+    return [{ name: `선택 ${sel.length}개 합계`, color: 'var(--s1)', st: Core.combineStats(pick(stats, sel)),
+              same: Core.combineStats(pick(sameStats, sel)), pred: t => t.cat === cat && sel.includes(t.sub) }];
+  }
+  return sel.map(name => ({
+    name, color: `var(--s${state.subColor[name]})`,
+    st: Core.combineStats(pick(stats, [name])), same: Core.combineStats(pick(sameStats, [name])),
+    pred: t => t.cat === cat && t.sub === name
+  }));
+}
+
+function renderSub() {
+  const { last, cutoff, lastY } = periodInfo();
+  const mode = state.yearMode, cat = state.subCat;
+  const years = Core.yearsOf(state.txs);
+  const curY = years[years.length - 1], prevY = years[years.length - 2];
+  const isInc = state.flow === 'income';
+  const stats = Core.subStats(state.txs, cat, mode, cutoff, state.flow);
+  const sameStats = Core.subStats(state.txs, cat, 'same', cutoff, state.flow);
+  const series = subSeries(stats, sameStats);
+  state.subSeriesCache = series;
+  const M = METRICS[state.subMetric];
+  state.barSeries = series; state.barM = M;   // 막대 말풍선용
+  const yh = y => (mode === 'full' && y === lastY && cutoff !== '1231') ? `${y}<span class="yr-star">*</span>` : y;
+
+  // 표: 줄 = 시리즈, 칸 = 연도(최근 연도부터, 칸을 누르면 거래 목록)
+  const row = (s, si, strong) => `<tr class="${strong ? 'strong' : ''}"><td>${s.color ? `<span class="sw" style="background:${s.color}"></span> ` : ''}${esc(s.name)}</td>
+    ${yearCells(years, y => `<td class="cell ${state.txView && String(state.txView.si) === String(si) && state.txView.y === y ? 'cell-on' : ''}" data-tx="${si}|${y}">${M.fmt(M.val(s.st.byYear[y]))}</td>`,
+      chgCell(M.val(s.same.byYear[curY]), M.val(s.same.byYear[prevY]), isInc))}</tr>`;  // 수입은 늘면 초록
+  let tableRows = series.map((s, i) => row(s, i)).join('');
+  if (series.length > 1) {
+    const all = { name: '합계', st: Core.combineStats(series.map(s => s.st)), same: Core.combineStats(series.map(s => s.same)) };
+    tableRows += row(all, 'all', true).replace('<tr class="strong">', '<tr class="strong total">');
+  }
+
+  const lineSeries = trendSeries(t => series.some(s => s.pred(t)), years, mode, cutoff, last);
+  const lineTitle = state.subSel.length ? (state.subSel.length === 1 ? state.subSel[0] : `선택 ${state.subSel.length}개 합계`) : `${cat} 전체`;
+
+  return `
+  <button class="link-btn" id="btnBack" style="padding:0 0 10px">← 연도비교로 돌아가기</button>
+  <div class="seg" style="margin-bottom:12px">
+    <button data-mode="full" class="${mode === 'full' ? 'on' : ''}">연간 전체</button>
+    <button data-mode="same" class="${mode === 'same' ? 'on' : ''}">같은 기간 (1.1~${mmdd(cutoff)})</button>
+  </div>
+
+  <div class="card">
+    <h2>${esc(cat)} · 소분류 선택 <span class="muted">(${stats.length}개 중 최대 ${MAX_SEL}개)</span></h2>
+    ${state.subSel.length ? `<div class="chips">${state.subSel.map(n =>
+      `<button class="chip" data-sub="${esc(n)}"><span class="sw" style="background:var(--s${state.subColor[n]})"></span>${esc(n)} ✕</button>`).join('')}
+      <button class="chip clear" id="btnClearSel">모두 해제</button></div>` : ''}
+    <input id="subSearch" class="search" type="search" placeholder="🔍 소분류 이름 검색" value="${esc(state.subSearch)}">
+    <div class="seg" style="margin:8px 0">
+      <button data-sort="amount" class="${state.subSort === 'amount' ? 'on' : ''}">금액순</button>
+      <button data-sort="count" class="${state.subSort === 'count' ? 'on' : ''}">건수순</button>
+      <button data-sort="name" class="${state.subSort === 'name' ? 'on' : ''}">가나다순</button>
+    </div>
+    <div id="subList">${renderSubList(stats)}</div>
+  </div>
+
+  <div class="card viz">
+    <div class="card-head" style="flex-wrap:wrap">
+      <h2>연도별 비교</h2>
+      ${state.subSel.length > 1 ? `<div class="seg">
+        <button data-sum="0" class="${!state.subSum ? 'on' : ''}">각각</button>
+        <button data-sum="1" class="${state.subSum ? 'on' : ''}">합계</button></div>` : ''}
+    </div>
+    <div class="seg" style="margin-bottom:10px">
+      ${Object.entries(METRICS).map(([k, m]) => `<button data-metric="${k}" class="${state.subMetric === k ? 'on' : ''}">${m.label}</button>`).join('')}
+    </div>
+    ${!state.subSel.length ? `<p class="muted" style="margin:0 0 8px">소분류를 고르지 않아 '${esc(cat)}' 전체를 보여줍니다.</p>` : ''}
+    <p class="muted" style="margin:0 0 4px;font-size:12px">막대를 누르면 그 연도의 값이 나옵니다 (${M.unit})</p>
+    <div class="chart-wrap">${barChartSVG(series, years, M)}<div class="chart-tip" id="barTip"></div></div>
+    ${series.length > 1 ? `<div class="legend">${series.map(s => `<span><span class="sw" style="background:${s.color}"></span> ${esc(s.name)}</span>`).join('')}</div>` : ''}
+    <div class="table-wrap" style="margin-top:10px"><table>
+      <thead>${yearHead(years, yh, M.unit)}</thead>
+      <tbody>${tableRows}</tbody>
+    </table></div>
+    <p class="muted" style="margin:6px 0 0">숫자를 누르면 그 연도의 거래 목록이 아래에 나옵니다. 전년비는 같은 기간 기준입니다.</p>
+  </div>
+
+  ${renderTxList(series)}
+  ${renderTrendCard(lineSeries, lineTitle, last)}`;
+}
+
+// 소분류 목록 (검색어가 있으면 일치하는 것 전부, 없으면 상위 20개 + 더 보기)
+function renderSubList(stats) {
+  const q = state.subSearch.replace(/\s+/g, '');
+  let list = Core.sortSubs(stats, state.subSort);
+  if (q) list = list.filter(s => s.sub.includes(q));
+  const limit = (q || state.subShowAll) ? list.length : 20;
+  const shown = list.slice(0, limit);
+  if (!shown.length) return `<p class="muted">'${esc(state.subSearch)}'에 해당하는 소분류가 없습니다.</p>`;
+  return shown.map(s => {
+    const on = state.subSel.includes(s.sub);
+    return `<div class="sub-item ${on ? 'on' : ''}" data-sub="${esc(s.sub)}">
+      <span class="chk" style="${on ? `background:var(--s${state.subColor[s.sub]});border-color:transparent` : ''}">${on ? '✓' : ''}</span>
+      <span class="nm">${esc(s.sub)}</span>
+      <span class="amt">${man(s.total)}만원 · ${s.n}건</span></div>`;
+  }).join('') +
+    (list.length > limit ? `<button class="link-btn" id="btnShowAll">▼ 더 보기 (${list.length - limit}개 더)</button>` : '') +
+    (!q && state.subShowAll && list.length > 20 ? `<button class="link-btn" id="btnShowLess">▲ 상위 20개만 보기</button>` : '') +
+    `<p class="muted" style="margin:6px 0 0">금액·건수는 ${state.yearMode === 'same' ? '각 연도 같은 기간의' : '전체 기간'} 합계입니다.</p>`;
+}
+
+// 선택한 칸의 거래 목록
+function renderTxList(series) {
+  const v = state.txView;
+  if (!v) return '';
+  const { cutoff } = periodInfo();
+  const preds = v.si === 'all' ? series.map(s => s.pred) : [series[v.si] && series[v.si].pred].filter(Boolean);
+  if (!preds.length) return '';
+  const name = v.si === 'all' ? '합계' : series[v.si].name;
+  const list = state.txs
+    .filter(t => t.type === state.flow && t.y === v.y && Core.inPeriod(t, state.yearMode, cutoff) && preds.some(p => p(t)))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const sum = list.reduce((s, t) => s + t.money, 0);
+  const MAXROWS = 300;
+  return `
+  <div class="card" id="txCard">
+    <div class="card-head"><h2>${esc(name)} · ${v.y}년 거래 <span class="muted">${list.length}건, ${won(sum)}</span></h2>
+      <button class="link-btn" id="btnCloseTx" style="padding:0">닫기</button></div>
+    ${list.slice(0, MAXROWS).map(t => `<div class="tx">
+      <div class="tx-top"><span>${fmtDate(t.date).slice(5)} · ${esc(t.item)}</span><b class="${t.money < 0 ? 'good' : ''}">${won(t.money)}</b></div>
+      ${t.memo ? `<div class="muted">${esc(t.memo)}</div>` : ''}</div>`).join('')}
+    ${list.length > MAXROWS ? `<p class="muted">최근 ${MAXROWS}건만 표시했습니다.</p>` : ''}
+  </div>`;
+}
+
+// ----- 막대 그래프 (연도별, 시리즈별 묶음) -----
+function barPath(x, y, w, h, r) {  // 위쪽 모서리만 둥근 막대
+  r = Math.max(0, Math.min(r, w / 2, h));
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+
+function barChartSVG(series, years, M) {
+  const W = 360, H = 190, L = 42, R = 8, T = 12, B = 24, pw = W - L - R, ph = H - T - B;
+  const vals = series.flatMap(s => years.map(y => M.val(s.st.byYear[y])));
+  const max = niceMax(Math.max(0, ...vals));
+  const yOf = v => T + ph * (1 - Math.max(0, v) / max);
+  let g = '';
+  for (let k = 0; k <= 4; k++) {
+    const v = max * k / 4, yy = yOf(v);
+    g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/>
+          <text class="axis-text" x="${L - 5}" y="${yy + 3}" text-anchor="end">${M.fmt(v)}</text>`;
+  }
+  const gw = pw / years.length, gap = 2;
+  const bw = Math.min(30, (gw * 0.72 - gap * (series.length - 1)) / series.length);
+  const groupW = bw * series.length + gap * (series.length - 1);
+  years.forEach((yr, gi) => {
+    const x0 = L + gi * gw + (gw - groupW) / 2;
+    series.forEach((s, si) => {
+      const v = M.val(s.st.byYear[yr]), yy = yOf(v), h = T + ph - yy;
+      if (h > 0.5) g += `<path d="${barPath(x0 + si * (bw + gap), yy, bw, h, 4)}" fill="${s.color}"/>`;
+    });
+    g += `<text class="axis-text" x="${L + gi * gw + gw / 2}" y="${H - 6}" text-anchor="middle">${yr}</text>
+          <rect class="bar-hit" data-year="${yr}" x="${L + gi * gw}" y="0" width="${gw}" height="${H}" fill="transparent"/>`;
+  });
+  return `<svg id="barChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="연도별 소분류 비교 막대 그래프">${g}</svg>`;
+}
+
+function bindSub() {
+  const back = document.getElementById('btnBack');
+  if (!back) return;
+  back.onclick = () => history.back();
+
+  // 검색: 입력할 때마다 목록만 다시 그림 (키보드가 닫히지 않게)
+  const si = document.getElementById('subSearch');
+  si.oninput = () => {
+    state.subSearch = si.value;
+    const { cutoff } = periodInfo();
+    document.getElementById('subList').innerHTML = renderSubList(Core.subStats(state.txs, state.subCat, state.yearMode, cutoff));
+    bindSubList();
+  };
+  app.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { state.subSort = b.dataset.sort; render(); });
+  app.querySelectorAll('[data-sum]').forEach(b => b.onclick = () => { state.subSum = b.dataset.sum === '1'; state.txView = null; render(); });
+  app.querySelectorAll('[data-metric]').forEach(b => b.onclick = () => { state.subMetric = b.dataset.metric; render(); });
+  app.querySelectorAll('.chip[data-sub]').forEach(b => b.onclick = () => toggleSub(b.dataset.sub));
+  const clr = document.getElementById('btnClearSel');
+  if (clr) clr.onclick = () => { state.subSel = []; state.subColor = {}; state.txView = null; render(); };
+  bindSubList();
+
+  // 표 숫자 → 거래 목록
+  app.querySelectorAll('td[data-tx]').forEach(td => td.onclick = () => {
+    const [s, y] = td.dataset.tx.split('|');
+    state.txView = { si: s === 'all' ? 'all' : Number(s), y };
+    render();
+    document.getElementById('txCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  const ct = document.getElementById('btnCloseTx');
+  if (ct) ct.onclick = () => { state.txView = null; render(); };
+
+}
+
+// 막대 그래프 터치 → 그 연도 막대 묶음 위에 말풍선 (소분류 화면, 연도비교 대시보드 공통)
+function bindBarTips() {
+  const bsvg = document.getElementById('barChart');
+  if (!bsvg || !state.barSeries) return;
+  const M = state.barM;
+  app.querySelectorAll('.bar-hit').forEach(r => r.onclick = () => {
+    const y = r.dataset.year;
+    const cx = (Number(r.getAttribute('x')) + Number(r.getAttribute('width')) / 2) / 360;
+    placeTip(document.getElementById('barTip'), bsvg, cx, `<b>${y}년</b> <span class="muted">(${M.unit})</span>` +
+      state.barSeries.map(s => `<div><span class="sw" style="background:${s.color}"></span> ${esc(s.name)} <b>${M.fmt(M.val(s.st.byYear[y]))}</b></div>`).join(''));
+  });
+}
+
+function bindSubList() {
+  document.querySelectorAll('#subList .sub-item').forEach(d => d.onclick = () => toggleSub(d.dataset.sub));
+  const more = document.getElementById('btnShowAll');
+  if (more) more.onclick = () => { state.subShowAll = true; render(); };
+  const less = document.getElementById('btnShowLess');
+  if (less) less.onclick = () => { state.subShowAll = false; render(); };
+}
+
+// ----- 선 그래프 그리기 (SVG, 외부 라이브러리 없이) -----
+const CH = { W: 360, H: 220, L: 42, R: 40, T: 12, B: 24 };
+
+function niceMax(v) {  // 눈금이 깔끔하게 떨어지는 최댓값 (예: 873 → 1000)
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  const n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+
+function chartScale(series) {
+  const vals = series.flatMap(s => s.values.filter(v => v !== null));
+  const max = niceMax(Math.max(0, ...vals));
+  const minRaw = Math.min(0, ...vals);
+  const min = minRaw < 0 ? -niceMax(-minRaw) : 0;
+  const pw = CH.W - CH.L - CH.R, ph = CH.H - CH.T - CH.B;
+  return {
+    min, max,
+    x: i => CH.L + pw * i / 11,
+    y: v => CH.T + ph * (1 - (v - min) / (max - min))
+  };
+}
+
+function lineChartSVG(series) {
+  const { W, H, L, R, T, B } = CH;
+  const sc = chartScale(series);
+  let g = '';
+  // 가로 눈금선 4칸 + 금액(만원)
+  for (let k = 0; k <= 4; k++) {
+    const v = sc.min + (sc.max - sc.min) * k / 4, yy = sc.y(v);
+    g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/>
+          <text class="axis-text" x="${L - 5}" y="${yy + 3}" text-anchor="end">${man(v)}</text>`;
+  }
+  // 아래 월 표시
+  for (let m = 0; m < 12; m++) {
+    g += `<text class="axis-text" x="${sc.x(m)}" y="${H - 6}" text-anchor="middle">${m + 1}${m === 0 ? '월' : ''}</text>`;
+  }
+  // 연도별 선
+  const ends = [];
+  series.forEach(s => {
+    let d = '', pen = false, lastIdx = -1;
+    s.values.forEach((v, i) => {
+      if (v === null) { pen = false; return; }
+      d += `${pen ? 'L' : 'M'}${sc.x(i).toFixed(1)},${sc.y(v).toFixed(1)}`;
+      pen = true; lastIdx = i;
+    });
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.bold ? 2.5 : 2}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (lastIdx >= 0) ends.push({ name: s.name, x: sc.x(lastIdx), y: sc.y(s.values[lastIdx]) });
+  });
+  // 선 끝에 연도 이름 (겹치지 않게 위아래로 밀어냄)
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 11) ends[i].y = ends[i - 1].y + 11;
+  ends.forEach(e => { g += `<text class="end-label" x="${e.x + 5}" y="${e.y + 3}">${e.name}</text>`; });
+  // 터치용 세로선과 점(처음엔 숨김), 터치 영역
+  g += `<line class="cross" id="chartCross" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/><g id="chartDots"></g>
+        <rect id="chartHit" x="${L - 10}" y="0" width="${W - L - R + 20}" height="${H}" fill="transparent"/>`;
+  return `<svg id="trendChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="연도별 월별 지출 선 그래프">${g}</svg>`;
+}
+
+// 그래프를 누르거나 손가락으로 움직이면 해당 월 정보 표시
+function bindChart() {
+  const svg = document.getElementById('trendChart');
+  if (!svg) return;
+  const series = state.chartSeries;
+  const sc = chartScale(series);
+  const pw = CH.W - CH.L - CH.R;
+  const show = ev => {
+    const r = svg.getBoundingClientRect();
+    const xs = (ev.clientX - r.left) / r.width * CH.W;
+    const m = Math.max(0, Math.min(11, Math.round((xs - CH.L) / pw * 11)));
+    const cross = document.getElementById('chartCross');
+    cross.setAttribute('x1', sc.x(m)); cross.setAttribute('x2', sc.x(m)); cross.setAttribute('visibility', 'visible');
+    document.getElementById('chartDots').innerHTML = series.filter(s => s.values[m] !== null).map(s =>
+      `<circle cx="${sc.x(m)}" cy="${sc.y(s.values[m])}" r="4.5" fill="${s.color}" stroke="#fff" stroke-width="2"/>`).join('');
+    // 그래프 위 말풍선 (최근 연도부터)
+    const html = `<b>${m + 1}월${state.chartView === 'cum' ? '까지 누적' : ''}</b>` +
+      series.slice().reverse().map(s => `<div><span class="sw" style="background:${s.color}"></span> ${s.name} <b>${s.values[m] === null ? '-' : man(s.values[m])}</b></div>`).join('');
+    placeTip(document.getElementById('chartTip'), svg, sc.x(m) / CH.W, html);
+  };
+  svg.addEventListener('pointerdown', show);
+  svg.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse' || ev.buttons) show(ev); });
+}
+
+// 말풍선 위치: 누른 지점(xRatio: 0~1) 옆에 띄우고, 오른쪽 절반이면 왼쪽으로 펼침
+function placeTip(tip, svg, xRatio, html) {
+  if (!tip) return;
+  tip.innerHTML = html;
+  tip.style.display = 'block';
+  const w = svg.getBoundingClientRect().width, x = xRatio * w;
+  if (x > w * 0.5) { tip.style.left = ''; tip.style.right = `${w - x + 10}px`; }
+  else { tip.style.right = ''; tip.style.left = `${x + 10}px`; }
+}
+
+function renderSoon(step, name) {
+  return `<div class="card"><h2>${name}</h2><p class="muted">${step}단계에서 만들 화면입니다.</p></div>`;
+}
+
+// ----- 설정 (업로드) -----
+function renderSettings() {
+  const info = state.uploadInfo;
+  const p = state.pending;
+  let html = `
+  <div class="card">
+    <h2>거래내역 파일 올리기</h2>
+    <p class="muted">가계부 앱에서 내보낸 TSV·CSV 파일을 선택하세요. 올리면 기존 거래내역은 <b>전체 교체</b>됩니다.
+    (대출·예산·자산 입력값은 지워지지 않습니다)</p>
+    <label class="file-label" for="fileInput">📂 파일 선택</label>
+    <input type="file" id="fileInput" accept=".tsv,.csv,.txt,text/tab-separated-values,text/csv">
+    ${state.fileError ? `<div class="error">${esc(state.fileError)}</div>` : ''}
+  </div>`;
+
+  if (p) {
+    const s = p.summary;
+    const order = ['expense', 'income', 'loanRepay', 'borrow', 'cardPay', 'transfer', 'other', 'exPrepaid', 'exZero', 'exOpening'];
+    html += `
+    <div class="card">
+      <h2>미리보기 – ${esc(p.fileName)}</h2>
+      <div class="kv"><span>기간</span><b>${fmtDate(s.from)} ~ ${fmtDate(s.to)}</b></div>
+      <div class="kv"><span>전체 거래</span><b>${s.count.toLocaleString()}건</b></div>
+      <div class="table-wrap" style="margin-top:8px"><table>
+        <thead><tr><th>분류</th><th>건수</th><th>금액(만원)</th></tr></thead>
+        <tbody>${order.filter(k => s.byType[k]).map(k =>
+          `<tr><td>${Core.TYPE_LABELS[k]}</td><td>${s.byType[k].n.toLocaleString()}</td><td>${man(s.byType[k].sum)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      ${s.refunds ? `<div class="notice" style="margin-top:8px">환불(음수 금액) ${s.refunds}건은 해당 항목 지출에서 차감됩니다.</div>` : ''}
+      ${p.problems.length ? `<div class="warn">날짜나 금액을 읽을 수 없는 줄 ${p.problems.length}개를 건너뜁니다. (파일 ${p.problems.slice(0, 5).join(', ')}번째 줄${p.problems.length > 5 ? ' 등' : ''})</div>` : ''}
+      ${s.byType.other ? `<div class="warn">'기타'로 분류된 ${s.byType.other.n}건은 분석에 쓰이지 않습니다.</div>` : ''}
+      <button class="btn" id="btnSave">전체 교체해서 저장</button>
+      <button class="btn gray" id="btnCancel">취소</button>
+    </div>`;
+  }
+
+  html += `
+  <div class="card">
+    <h2>현재 저장된 데이터</h2>
+    ${info ? `
+      <div class="kv"><span>파일</span><b>${esc(info.fileName)}</b></div>
+      <div class="kv"><span>올린 날짜</span><b>${new Date(info.savedAt).toLocaleString('ko-KR')}</b></div>
+      <div class="kv"><span>거래 기간</span><b>${fmtDate(info.from)} ~ ${fmtDate(info.to)}</b></div>
+      <div class="kv"><span>거래 건수</span><b>${info.count.toLocaleString()}건</b></div>`
+    : `<p class="muted">아직 올린 파일이 없습니다.</p>`}
+  </div>
+  ${renderBackupCard()}
+  ${renderLockCard()}
+  ${renderInstallCard()}
+  <div class="card"><h2>전체 삭제</h2>
+    <p class="muted">이 휴대폰에 저장된 거래내역과 직접 입력한 모든 값(대출·예산·외부자금·자산)을 지웁니다. 먼저 백업하세요.</p>
+    <button class="btn danger" id="btnClearAll">모든 데이터 삭제</button></div>`;
+  return html;
+}
+
+/* =====================================================================
+   9단계: PIN 잠금 + 앱 설치
+   ===================================================================== */
+const APP_VERSION = '1.0.0';
+const RELOCK_OPTIONS = [[0, '바로'], [1, '1분 후'], [5, '5분 후'], [10, '10분 후']];
+
+// ----- 설정 화면: 잠금 카드 -----
+function renderLockCard() {
+  const lk = state.lock;
+  const pinInputs = (ids) => ids.map(([id, ph]) => `<input id="${id}" class="pin-in" type="password" inputmode="numeric" maxlength="6" placeholder="${ph}" autocomplete="off">`).join('');
+  if (!lk || !lk.enabled) {
+    return `<div class="card">${rptHead('🔒 잠금', '꺼짐')}
+      <p class="muted" style="margin:0 0 8px;font-size:13px">앱을 열 때 PIN(숫자 4~6자리)을 입력하게 합니다.</p>
+      ${pinInputs([['pinNew', '새 PIN'], ['pinNew2', '새 PIN 한 번 더']])}
+      <button class="btn" id="btnLockOn">잠금 켜기</button>
+      <p class="muted" style="margin:8px 0 0;font-size:12px">PIN은 되돌릴 수 없는 형태(해시)로만 저장됩니다. 잊어버리면 찾을 수 없으니 기억해 두세요.
+      PIN 잠금은 화면을 가리는 기능이며, 휴대폰에 저장된 데이터 자체를 암호화하지는 않습니다.</p></div>`;
+  }
+  const m = state.lockMode;
+  return `<div class="card">${rptHead('🔒 잠금', '켜짐')}
+    <div class="cat-row" style="cursor:default"><span class="nm">다시 잠그기</span>
+      <select id="relockSel" class="relock-sel">${RELOCK_OPTIONS.map(([v, l]) => `<option value="${v}" ${lk.relock === v ? 'selected' : ''}>앱을 나가고 ${l}</option>`).join('')}</select></div>
+    ${m === 'change' ? `<div style="margin-top:10px">${pinInputs([['pinCur', '지금 PIN'], ['pinNew', '새 PIN'], ['pinNew2', '새 PIN 한 번 더']])}
+        <div class="btn-row"><button class="btn small" id="btnPinChange">변경</button><button class="btn gray small" id="btnLockCancel">취소</button></div></div>`
+    : m === 'off' ? `<div style="margin-top:10px">${pinInputs([['pinCur', '지금 PIN']])}
+        <div class="btn-row"><button class="btn small" id="btnLockOff" style="background:var(--red)">잠금 끄기</button><button class="btn gray small" id="btnLockCancel">취소</button></div></div>`
+    : `<div class="btn-row" style="margin-top:10px"><button class="btn gray small" data-lockmode="change">PIN 변경</button><button class="btn gray small" data-lockmode="off">잠금 끄기</button></div>`}
+    <p class="muted" style="margin:8px 0 0;font-size:12px">PIN 잠금은 화면을 가리는 기능이며, 데이터 자체를 암호화하지는 않습니다.</p></div>`;
+}
+
+// ----- 설정 화면: 앱 설치 카드 -----
+function renderInstallCard() {
+  const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+  const secure = location.protocol === 'https:' || location.hostname === 'localhost';
+  return `<div class="card">${rptHead('📲 앱 설치', `버전 ${APP_VERSION}`)}
+    ${standalone ? '<p style="margin:0">✅ 홈 화면에 설치된 앱으로 실행 중입니다.</p>'
+      : state.installEvt ? `<p class="muted" style="margin:0 0 6px;font-size:13px">홈 화면에 아이콘을 만들고, 인터넷이 없어도 열리게 합니다.</p><button class="btn" id="btnInstall">홈 화면에 설치</button>`
+      : secure ? `<p class="muted" style="margin:0;font-size:13px">크롬 오른쪽 위 ⋮ 메뉴 → <b>'홈 화면에 추가'</b> 또는 <b>'앱 설치'</b>를 누르세요.</p>`
+      : `<p class="muted" style="margin:0;font-size:13px">지금은 PC 파일로 열려 있어서 설치할 수 없습니다. GitHub 주소(https://…github.io/…)로 열면 설치할 수 있습니다.</p>`}
+  </div>`;
+}
+
+function bindLockSettings() {
+  if (state.tab !== 'settings') return;
+  const $ = id => document.getElementById(id);
+  const val = id => ($(id) ? $(id).value.trim() : '');
+  const validNew = () => {
+    const a = val('pinNew'), b = val('pinNew2');
+    if (!/^\d{4,6}$/.test(a)) { toast('PIN은 숫자 4~6자리로 입력하세요.'); return null; }
+    if (a !== b) { toast('두 번 입력한 PIN이 다릅니다.'); return null; }
+    return a;
+  };
+  const checkCur = () => {
+    const ok = Core.hashPin(val('pinCur'), state.lock.salt) === state.lock.hash;
+    if (!ok) toast('지금 PIN이 맞지 않습니다.');
+    return ok;
+  };
+  const saveLock = async (lk) => { state.lock = lk; await DB.putMeta('lock', lk); state.lockMode = null; render(); };
+  const newSalt = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
+
+  app.querySelectorAll('.pin-in').forEach(i => i.oninput = () => { i.value = i.value.replace(/\D/g, ''); });
+  if ($('btnLockOn')) $('btnLockOn').onclick = async () => {
+    const pin = validNew(); if (!pin) return;
+    const salt = newSalt();
+    await saveLock({ enabled: true, salt, hash: Core.hashPin(pin, salt), len: pin.length, relock: 1 });
+    toast('잠금을 켰습니다. 다음에 앱을 열 때 PIN을 입력합니다.');
+  };
+  app.querySelectorAll('[data-lockmode]').forEach(b => b.onclick = () => { state.lockMode = b.dataset.lockmode; render(); });
+  if ($('btnLockCancel')) $('btnLockCancel').onclick = () => { state.lockMode = null; render(); };
+  if ($('btnPinChange')) $('btnPinChange').onclick = async () => {
+    if (!checkCur()) return;
+    const pin = validNew(); if (!pin) return;
+    const salt = newSalt();
+    await saveLock({ ...state.lock, salt, hash: Core.hashPin(pin, salt), len: pin.length });
+    toast('PIN을 바꿨습니다.');
+  };
+  if ($('btnLockOff')) $('btnLockOff').onclick = async () => {
+    if (!checkCur()) return;
+    await saveLock({ enabled: false });
+    toast('잠금을 껐습니다.');
+  };
+  if ($('relockSel')) $('relockSel').onchange = async () => {
+    state.lock.relock = Number($('relockSel').value);
+    await DB.putMeta('lock', state.lock); toast('저장했습니다.');
+  };
+  if ($('btnInstall')) $('btnInstall').onclick = async () => {
+    state.installEvt.prompt();
+    await state.installEvt.userChoice;
+    state.installEvt = null; render();
+  };
+}
+
+// ----- 잠금 화면 (숫자 패드) -----
+const lockEl = document.getElementById('lock');
+let lockInput = '', lockFails = 0, lockUntil = 0;
+
+function showLock() {
+  lockInput = '';
+  document.body.classList.add('locked');
+  lockEl.classList.remove('hidden');
+  drawLock('');
+}
+
+function drawLock(msg) {
+  const len = state.lock.len || 4;
+  const wait = Math.ceil((lockUntil - Date.now()) / 1000);
+  lockEl.innerHTML = `
+    <div class="lock-box">
+      <img src="icon-192.png" alt="" class="lock-icon" onerror="this.style.display='none'">
+      <div class="lock-title">우리집 가계부</div>
+      <div class="lock-sub">${wait > 0 ? `${wait}초 후에 다시 입력하세요` : 'PIN을 입력하세요'}</div>
+      <div class="lock-dots">${Array.from({ length: len }, (_, i) => `<span class="${i < lockInput.length ? 'on' : ''}"></span>`).join('')}</div>
+      <div class="lock-msg">${msg || ''}</div>
+      <div class="lock-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>'
+        : `<button data-key="${k}" ${wait > 0 ? 'disabled' : ''}>${k}</button>`).join('')}</div>
+      <button class="lock-forgot" id="btnForgot">PIN을 잊었어요</button>
+    </div>`;
+  lockEl.querySelectorAll('[data-key]').forEach(b => b.onclick = () => lockKey(b.dataset.key));
+  document.getElementById('btnForgot').onclick = forgotPin;
+  if (wait > 0) setTimeout(() => drawLock(''), 1000);
+}
+
+function lockKey(k) {
+  if (Date.now() < lockUntil) return;
+  const len = state.lock.len || 4;
+  if (k === '⌫') { lockInput = lockInput.slice(0, -1); drawLock(''); return; }
+  if (lockInput.length >= len) return;
+  lockInput += k;
+  drawLock('');
+  if (lockInput.length < len) return;
+  setTimeout(() => {   // 마지막 점이 채워진 모습을 잠깐 보여준 뒤 확인
+    if (Core.hashPin(lockInput, state.lock.salt) === state.lock.hash) {
+      lockFails = 0; lockInput = '';
+      lockEl.classList.add('hidden'); lockEl.innerHTML = '';
+      document.body.classList.remove('locked');
+      render();
+    } else {
+      lockFails++; lockInput = '';
+      if (lockFails >= 5) { lockUntil = Date.now() + 30000; lockFails = 0; }
+      drawLock(lockUntil > Date.now() ? '5번 틀렸습니다.' : 'PIN이 맞지 않습니다.');
+      lockEl.querySelector('.lock-dots').classList.add('shake');
+    }
+  }, 120);
+}
+
+async function forgotPin() {
+  if (!confirm('PIN은 되찾을 수 없습니다.\n\n앱의 모든 데이터를 지우고 처음 상태로 돌아갈까요?\n(백업 파일이 있으면 설정에서 복원할 수 있습니다)')) return;
+  if (!confirm('정말 모든 데이터를 지울까요? 되돌릴 수 없습니다.')) return;
+  await DB.clearAll();
+  location.reload();
+}
+
+// 앱을 나갔다가 돌아오면 설정한 시간 뒤 다시 잠금
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (!state.lock || !state.lock.enabled) return;
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt >= (state.lock.relock || 0) * 60000 && lockEl.classList.contains('hidden')) showLock();
+});
+
+// 설치 가능 신호 받기 (안드로이드 크롬)
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  state.installEvt = e;
+  if (state.tab === 'settings') render();
+});
+
+// 서비스 워커 등록 (https 또는 localhost에서만 동작)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('서비스 워커 등록 실패', e));
+}
+
+// ----- 백업 / 복원 -----
+const canShareFiles = () => typeof navigator.canShare === 'function' && typeof File === 'function' &&
+  navigator.canShare({ files: [new File(['x'], 't.json', { type: 'application/json' })] });
+
+function renderBackupCard() {
+  const lb = state.lastBackup;
+  const cnt = k => Object.keys(state[k] || {}).length;
+  const r = state.restorePending;
+  return `
+  <div class="card">
+    <h2>💾 백업</h2>
+    <p class="muted" style="margin:0 0 6px">직접 입력한 값은 이 휴대폰에만 있습니다. 휴대폰을 바꾸거나 브라우저 데이터를 지우면 사라지므로 가끔 백업해 두세요.</p>
+    <div class="kv"><span>마지막 백업</span><b>${lb ? `${fmtDate(lb.slice(0, 8))} ${lb.slice(9)}` : '없음'}</b></div>
+    <div class="kv"><span>백업할 내용</span><b style="font-size:13px">대출 ${cnt('loans')} · 예산 ${cnt('budgets')}년 · 외부자금 ${cnt('extFunds')} · 자산 ${cnt('assets')}</b></div>
+    <label class="check"><input type="checkbox" id="chkBackupTx" ${state.backupIncludeTx ? 'checked' : ''}> 거래내역(${state.txs.length.toLocaleString()}건)도 포함 <span class="muted">(약 ${state.backupIncludeTx ? '1~2MB' : '수십 KB'})</span></label>
+    <button class="btn" id="btnBackupSave">📥 백업 파일 저장 (다운로드 폴더)</button>
+    ${canShareFiles() ? `<button class="btn gray" id="btnBackupShare">📤 공유로 보내기 (구글 드라이브·카톡 나와의 채팅 등)</button>` : ''}
+  </div>
+  <div class="card">
+    <h2>♻️ 복원</h2>
+    <p class="muted" style="margin:0 0 6px">백업 파일(.json)을 고르면 내용을 확인한 뒤 복원합니다.</p>
+    <label class="file-label" for="restoreInput">📂 백업 파일 선택</label>
+    <input type="file" id="restoreInput" accept=".json,application/json">
+    ${state.restoreError ? `<div class="error">${esc(state.restoreError)}</div>` : ''}
+    ${r ? `<div class="warn" style="margin-top:10px">
+      <b>${esc(r.fileName)}</b> (${r.info.exportedAt ? new Date(r.info.exportedAt).toLocaleString('ko-KR') : '-'} 백업)<br>
+      대출 ${r.info.loans} · 예산 ${r.info.budgets}년${r.info.incBudgets ? ` · 수입예산 ${r.info.incBudgets}년` : ''} · 외부자금 ${r.info.extFunds} · 자산 ${r.info.assets} · 거래내역 ${r.info.txs ? r.info.txs.toLocaleString() + '건' : '없음'}<br><br>
+      지금 휴대폰에 있는 대출·예산·외부자금·자산 정보가 <b>백업 내용으로 바뀝니다.</b>
+      ${r.info.txs ? '거래내역도 백업 것으로 바뀝니다.' : '거래내역은 지금 것을 그대로 둡니다.'}</div>
+      <button class="btn" id="btnRestoreGo">복원하기</button>
+      <button class="btn gray" id="btnRestoreCancel">취소</button>` : ''}
+  </div>`;
+}
+
+function nowStamp() {
+  const d = new Date();
+  return `${todayStr()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function makeBackupFile() {
+  const data = { budget: state.budgets, incBudget: state.incBudgets, loans: state.loans, extFunds: state.extFunds, assets: state.assets };
+  const obj = Core.buildBackup(data, state.backupIncludeTx ? state.txs : null, state.uploadInfo, Date.now());
+  const name = `가계부백업_${todayStr()}.json`;
+  return new File([JSON.stringify(obj)], name, { type: 'application/json' });
+}
+
+async function markBackedUp() {
+  state.lastBackup = nowStamp();
+  await DB.putMeta('lastBackup', state.lastBackup);
+  render();
+}
+
+// 저장된 모든 값을 다시 읽어 오기 (앱 시작, 복원, 전체 삭제 후)
+async function loadAll() {
+  state.txs = await DB.getAllTx();
+  state.uploadInfo = await DB.getMeta('uploadInfo');
+  state.budgets = await DB.getAllMap('budget');
+  state.loans = await DB.getAllMap('loans');
+  state.extFunds = await DB.getAllMap('extFunds');
+  Core.ensureSigs(state.txs);
+  state.assets = await DB.getAllMap('assets');
+  state.lastBackup = await DB.getMeta('lastBackup');
+  state.incBudgets = await DB.getAllMap('incBudget');           // {"2026": {cats: {옥월급: …}, ratio: [10, 20, 70]}}
+  state.dismissed = (await DB.getMeta('dismissed')) || {};      // 확인한 알림 {id: sig}
+  state.lock = (await DB.getMeta('lock')) || { enabled: false }; // PIN 잠금 {enabled, salt, hash, len, relock}
+}
+
+function bindSettings() {
+  if (state.tab !== 'settings') return;
+  const $ = id => document.getElementById(id);
+  $('chkBackupTx').onchange = () => { state.backupIncludeTx = $('chkBackupTx').checked; render(); };
+  $('btnBackupSave').onclick = async () => {
+    const file = makeBackupFile();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    await markBackedUp();
+    toast(`${file.name} 파일을 저장했습니다.`);
+  };
+  if ($('btnBackupShare')) $('btnBackupShare').onclick = async () => {
+    const file = makeBackupFile();
+    try {
+      await navigator.share({ files: [file], title: '가계부 백업' });
+      await markBackedUp();
+      toast('백업 파일을 보냈습니다.');
+    } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했습니다: ' + e.message); }
+  };
+
+  $('restoreInput').onchange = async () => {
+    const f = $('restoreInput').files[0];
+    if (!f) return;
+    state.restoreError = null; state.restorePending = null;
+    try {
+      const obj = JSON.parse(await f.text());
+      state.restorePending = { obj, info: Core.checkBackup(obj), fileName: f.name };
+    } catch (e) {
+      state.restoreError = e instanceof SyntaxError ? '백업 파일을 읽을 수 없습니다 (JSON 형식이 아님).' : e.message;
+    }
+    render();
+  };
+  if ($('btnRestoreCancel')) $('btnRestoreCancel').onclick = () => { state.restorePending = null; render(); };
+  if ($('btnRestoreGo')) $('btnRestoreGo').onclick = async () => {
+    const { obj } = state.restorePending;
+    $('btnRestoreGo').disabled = true; $('btnRestoreGo').textContent = '복원 중…';
+    try {
+      for (const s of Core.BACKUP_STORES) await DB.replaceStore(s, obj.stores[s]);
+      if (Array.isArray(obj.txs) && obj.txs.length) {
+        Core.ensureSigs(obj.txs);
+        await DB.replaceAllTx(obj.txs, obj.uploadInfo || { fileName: '백업에서 복원', savedAt: Date.now(), count: obj.txs.length });
+      }
+      // 복원한 백업의 만든 날짜를 '마지막 백업'으로 기록 (방금 복원한 내용은 이미 백업 파일에 있으므로)
+      if (obj.exportedAt) {
+        const d = new Date(obj.exportedAt);
+        const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        await DB.putMeta('lastBackup', stamp);
+      }
+      await loadAll();
+      state.restorePending = null;
+      go('home');
+      toast('복원했습니다.');
+    } catch (e) { state.restoreError = '복원 실패: ' + e.message; render(); }
+  };
+
+  $('btnClearAll').onclick = async () => {
+    if (!confirm('정말 모든 데이터를 삭제할까요? 되돌릴 수 없습니다.')) return;
+    if (!confirm('마지막 확인입니다. 백업은 해 두셨나요? 삭제를 진행합니다.')) return;
+    await DB.clearAll();
+    await loadAll();
+    go('home');
+    toast('모든 데이터를 삭제했습니다.');
+  };
+}
+
+// ----- 버튼·파일 선택 연결 -----
+function bindEvents() {
+  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+
+  // 홈: 알림 [확인] / [다시 표시]
+  const setDismiss = async (id, on) => {
+    const a = (state.alertCache || []).find(x => x.id === id);
+    if (!a) return;
+    if (on) state.dismissed[id] = a.sig; else delete state.dismissed[id];
+    await DB.putMeta('dismissed', state.dismissed);
+    render();
+  };
+  app.querySelectorAll('[data-dismiss]').forEach(b => b.onclick = () => setDismiss(b.dataset.dismiss, true));
+  app.querySelectorAll('[data-undismiss]').forEach(b => b.onclick = () => setDismiss(b.dataset.undismiss, false));
+  const sh = document.getElementById('btnShowHidden');
+  if (sh) sh.onclick = () => { state.showHiddenAlerts = !state.showHiddenAlerts; render(); };
+
+  // 연도비교: 기간 전환, 대분류 선택, 월별/누적 전환, 표 펼치기
+  app.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { state.yearMode = b.dataset.mode; render(); });
+  app.querySelectorAll('[data-flow]').forEach(b => b.onclick = () => { state.flow = b.dataset.flow; state.expandCat = null; state.showAllCats = false; render(); });
+  // 대분류별: 줄(또는 도넛 조각)을 누르면 소분류 펼치기/접기, 더 보기, 숫자표 보기
+  app.querySelectorAll('[data-expand]').forEach(el => el.onclick = () => {
+    const y = window.scrollY;
+    state.expandCat = state.expandCat === el.dataset.expand ? null : el.dataset.expand;
+    if (state.expandCat && !Core.expensePivot(state.txs, 'full', '1231', state.flow).cats[state.expandCat]) state.expandCat = null;
+    render(); window.scrollTo(0, y);
+  });
+  const ac = document.getElementById('btnAllCats');
+  if (ac) ac.onclick = () => { const y = window.scrollY; state.showAllCats = !state.showAllCats; render(); window.scrollTo(0, y); };
+  const ct = document.getElementById('btnCatTable');
+  if (ct) ct.onclick = () => { const y = window.scrollY; state.showCatTable = !state.showCatTable; render(); window.scrollTo(0, y); };
+  app.querySelectorAll('.sb-link[data-cat]').forEach(b => b.onclick = () => openSub(b.dataset.cat));
+  app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.chartView = b.dataset.view; render(); });
+  app.querySelectorAll('tr[data-cat]').forEach(tr => tr.onclick = () => openSub(tr.dataset.cat));
+  const mt = document.getElementById('btnMonthTable');
+  if (mt) mt.onclick = () => { state.showMonthTable = !state.showMonthTable; render(); };
+  bindChart();
+  bindSub();
+  bindBarTips();
+  bindBudget();
+  bindLoan();
+  bindAsset();
+  bindSettings();
+  bindLockSettings();
+
+  const fi = document.getElementById('fileInput');
+  if (fi) fi.onchange = async () => {
+    const file = fi.files[0];
+    if (!file) return;
+    state.fileError = null; state.pending = null;
+    try {
+      const buf = await file.arrayBuffer();
+      const result = Core.processFile(buf);
+      result.fileName = file.name;
+      state.pending = result;
+    } catch (e) {
+      state.fileError = e.message;
+    }
+    render();
+  };
+
+  const bs = document.getElementById('btnSave');
+  if (bs) bs.onclick = async () => {
+    bs.disabled = true; bs.textContent = '저장 중…';
+    const p = state.pending;
+    const info = { fileName: p.fileName, savedAt: Date.now(), count: p.summary.count, from: p.summary.from, to: p.summary.to };
+    try {
+      await DB.replaceAllTx(p.txs, info);
+      state.txs = p.txs; state.uploadInfo = info; state.pending = null;
+      go('home');
+    } catch (e) {
+      state.fileError = '저장에 실패했습니다: ' + e.message;
+      render();
+    }
+  };
+
+  const bc = document.getElementById('btnCancel');
+  if (bc) bc.onclick = () => { state.pending = null; render(); };
+}
+
+document.querySelectorAll('#tabbar button').forEach(b => b.onclick = () => go(b.dataset.tab));
+document.getElementById('btnSettings').onclick = () => go('settings');
+
+// ----- 앱 시작: 저장된 데이터 불러오기 -----
+(async function start() {
+  try {
+    await loadAll();   // 거래내역·예산·대출·외부자금·자산·마지막 백업·잠금 정보 불러오기
+  } catch (e) {
+    console.error(e);
+  }
+  // 잠금이 켜져 있으면 화면을 그리기 전에 잠금 화면부터
+  if (state.lock && state.lock.enabled) showLock();
+  else render();
+})();
+</script>
+</body>
+</html>
