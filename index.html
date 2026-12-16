@@ -234,6 +234,10 @@
   .cat-row .amt.wide { width: auto; min-width: 70px; }
   .dot-inline { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--lv); margin-right: 6px; vertical-align: 1px; }
   .row-detail { padding: 0 4px 6px 22px; }
+  /* 1:2:7 카드: 펼친 내용은 왼쪽 색깔 띠 안에 (연도비교·대출과 같은 모양) */
+  .r127-sub .row-detail { padding: 2px 0 4px; }
+  .r127-sub .pace-box { margin-top: 4px; }
+  .r127-sub p.muted { margin-left: 0 !important; }
   /* ===== 9단계: 잠금 화면 / 설정 ===== */
   .lock { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; align-items: center; justify-content: center; }
   body.locked header, body.locked nav, body.locked main { visibility: hidden; }
@@ -1784,11 +1788,11 @@ function render127Card(Y) {
         <span class="sh ${p.ok === null ? '' : p.ok ? 'good' : 'bad'}" style="font-weight:700">${p.real === null ? '-' : pct(p.real)}</span>
         <span class="amt">${man(p.act)}만</span>
         <span class="chg">${p.lv && !isFuture ? `<span class="badge ${p.lv.cls}">${p.lv.icon}${p.lv.label}</span>` : ''}</span></div>
-      ${open ? `${p.target && !isFuture ? `<div class="row-detail">${repayBar(p.rate, el, p.lv.cls, isPast)}
+      ${open ? `<div class="sub-bars r127-sub" style="border-color:${RATIO_COLORS[p.i]}">${p.target && !isFuture ? `<div class="row-detail">${repayBar(p.rate, el, p.lv.cls, isPast)}
         <div class="bud-meta muted"><span>목표 ${man(p.target)}만원 중 ${pct(p.rate)}</span></div></div>` : ''}
       ${p.i === 0 ? saveDetail(Y, R, isFuture) : ''}
       ${p.i === 1 ? debtPlanCompare(Y, p.target, baseBudget, p.act, isFuture) : ''}
-      ${p.i === 2 && isFuture ? '<p class="muted" style="margin:0 0 6px 22px;font-size:12px">아직 실적이 없어요.</p>' : ''}` : ''}`; }).join('')}
+      ${p.i === 2 && isFuture ? '<p class="muted" style="margin:0 0 6px 22px;font-size:12px">아직 실적이 없어요.</p>' : ''}</div>` : ''}`; }).join('')}
     <p class="muted" style="margin:4px 0 0;font-size:12px">저금·빚상환·소비를 누르면 자세한 내용이 펼쳐져요.</p>
     </div>
     <p class="muted" style="margin:8px 0 0;font-size:12px">기타수입(부의금·상속 등) ${man(R.otherInc[Y] || 0)}만원은 기준수입에서 뺐어요.
@@ -1825,7 +1829,7 @@ function debtPlanCompare(Y, target, baseBudget, act, isFuture) {
   const diff = target - planSum, tol = target * 0.05;
   const need = baseBudget ? planSum / baseBudget : null;
   const judge = Math.abs(diff) <= tol ? '<span class="good">✅ 적정</span>'
-    : diff < 0 ? '<span class="bad">⚠️ 계획이 목표보다 큼</span>' : '<span class="muted">ℹ️ 목표에 여유</span>';
+    : diff < 0 ? '<span class="bad">⚠️ 목표 초과</span>' : '<span class="muted">ℹ️ 목표에 여유</span>';
   return `<div class="pace-box" style="font-size:13px">
     <div class="muted" style="font-size:12px;margin-bottom:2px">상환계획 비교</div>
     <div class="bud-meta"><span>빚상환 목표</span><b>${man(target)}만</b></div>
@@ -3349,7 +3353,7 @@ function renderSettings() {
 /* =====================================================================
    9단계: PIN 잠금 + 앱 설치
    ===================================================================== */
-const APP_VERSION = '1.2.2';
+const APP_VERSION = '1.2.3';
 const RELOCK_OPTIONS = [[0, '바로'], [1, '1분 후'], [5, '5분 후'], [10, '10분 후']];
 
 // ----- 설정 화면: 잠금 카드 -----
