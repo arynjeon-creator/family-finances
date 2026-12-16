@@ -843,25 +843,57 @@ const Core = (() => {
 
   // 연도별 1:2:7 실적
   //  savingAccs: 저금으로 보는 계좌(자산 분류가 '저축'·'투자'), loanKeys: 장기 대출 키, ext: 외부자금 표시
-  //  · 저금 = 다른 계좌 → 저금 계좌 입금 − 저금 계좌 → 다른 곳 인출 (순저금)
-  //           이자처럼 저금 계좌로 바로 들어온 수입, 저금 계좌끼리 이동은 빼서 중복을 막음
+  //  · 저금 = 새로 모은 돈 (다른 계좌 → 저금 계좌 입금)
+  //           - 저금 계좌에서 꺼낸 돈(만기 해지 등)은 빼지 않음
+  //           - 대신 꺼낸 뒤 14일 안에 다시 저금 계좌로 넣은 돈(재예치)은 새로 모은 돈이 아니므로 제외
+  //             (같은 계좌·같은 금액으로 3번 이상 넣는 정기 납입은 재예치로 보지 않음)
+  //           - 이자처럼 저금 계좌로 바로 들어온 수입, 저금 계좌끼리 이동도 제외
   //  · 빚상환 = 장기 대출 원금 상환 − 외부자금 (이자는 소비에 포함)
   //  · 소비 = 지출 전체 (선지출 포함)
+  const REDEPOSIT_DAYS = 14;
   function ratio127(txs, savingAccs, loanKeys, ext) {
     const years = yearsOf(txs);
-    const R = { base: {}, otherInc: {}, saveIn: {}, saveOut: {}, save: {}, debt: {}, spend: {} };
+    const R = { base: {}, otherInc: {}, saveIn: {}, saveOut: {}, reDep: {}, save: {}, debt: {}, spend: {},
+                saveByAcc: {}, reDepList: {} };
     const add = (o, y, v) => { o[y] = (o[y] || 0) + v; };
     const isSav = (acc, id) => acc === '자산' && savingAccs.includes(id);
+    const dnum = d => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)) / 864e5;
+    const flows = [];
     txs.forEach(t => {
       if (t.type === 'exOpening' || t.type === 'exZero') return;
       if (t.type === 'income') add(isBaseIncome(t.cat) ? R.base : R.otherInc, t.y, t.money);
       if (t.type === 'expense' || t.type === 'exPrepaid') add(R.spend, t.y, t.money);
       if (t.type === 'loanRepay' && loanKeys.includes(t.loanKey)) add(R.debt, t.y, t.money - extAmt(t, ext));
       const inL = isSav(t.lAcc, t.lId), inR = isSav(t.rAcc, t.rId);
-      if (inL && !inR && t.rAcc !== '수익') add(R.saveIn, t.y, t.money);
-      if (inR && !inL) add(R.saveOut, t.y, t.money);
+      if (inL && !inR && t.rAcc !== '수익') flows.push({ t, dir: 'in', acc: t.lId });
+      if (inR && !inL) flows.push({ t, dir: 'out', acc: t.rId });
     });
-    years.forEach(y => { R.save[y] = (R.saveIn[y] || 0) - (R.saveOut[y] || 0); });
+    // 정기 납입: 같은 계좌·같은 금액 입금이 3번 이상
+    const cnt = {};
+    flows.filter(f => f.dir === 'in').forEach(f => { const k = f.acc + '|' + f.t.money; cnt[k] = (cnt[k] || 0) + 1; });
+    // 날짜순(같은 날은 꺼낸 돈 먼저)으로 보면서 재예치 찾기
+    flows.sort((a, b) => a.t.date.localeCompare(b.t.date) || (a.dir === 'out' ? -1 : 1) - (b.dir === 'out' ? -1 : 1));
+    const pool = [];   // 최근에 꺼낸 돈 {day, left}
+    flows.forEach(f => {
+      const t = f.t, day = dnum(t.date);
+      if (f.dir === 'out') { add(R.saveOut, t.y, t.money); if (t.money > 0) pool.push({ day, left: t.money }); return; }
+      add(R.saveIn, t.y, t.money);
+      let ex = 0;
+      if (cnt[f.acc + '|' + t.money] < 3 && t.money > 0) {
+        pool.forEach(p => {
+          if (day - p.day > REDEPOSIT_DAYS || p.left <= 0 || ex >= t.money) return;
+          const use = Math.min(p.left, t.money - ex); p.left -= use; ex += use;
+        });
+      }
+      if (ex > 0) {
+        add(R.reDep, t.y, ex);
+        (R.reDepList[t.y] = R.reDepList[t.y] || []).push({ date: t.date, acc: f.acc, item: t.item, money: t.money, ex });
+      }
+      const net = t.money - ex;
+      add(R.save, t.y, net);
+      R.saveByAcc[t.y] = R.saveByAcc[t.y] || {};
+      R.saveByAcc[t.y][f.acc] = (R.saveByAcc[t.y][f.acc] || 0) + net;
+    });
     return { years, R };
   }
 
@@ -1568,7 +1600,7 @@ function render127Table(ys, lastY, cutoff) {
     </table></div>
     <details class="muted" style="font-size:12px;margin-top:6px"><summary>계산 방법 보기</summary>
       <p style="margin:6px 0 0">· <b>기준수입</b> = 월급 + 배당·이자 (기타수익 등 불규칙 수입은 '기타수입'으로 따로)<br>
-      · <b>저금</b> = 저축·투자 계좌로 넣은 돈 − 꺼낸 돈 (개인연금 이체 포함, 계좌 분류는 자산 탭 기준)<br>
+      · <b>저금</b> = 저축·투자 계좌에 새로 넣은 돈 (개인연금 이체 포함, 계좌 분류는 자산 탭 기준). 예적금 만기·해지로 꺼낸 돈을 14일 안에 다시 넣은 금액(재예치)은 제외<br>
       · <b>빚상환</b> = 장기 대출 원금 상환 − 외부자금 (이자는 소비에 포함)<br>
       · <b>소비</b> = 지출 전체 (선지출 포함)<br>
       · 초록 = 목표 비율 달성, 빨강 = 미달(소비는 초과)</p></details>
@@ -1738,26 +1770,44 @@ function render127Card(Y) {
   <div class="card">
     ${rptHead(`${Y}년 1:2:7 예산 운용`, `저금 ${ratio[0]} : 빚상환 ${ratio[1]} : 소비 ${ratio[2]}`)}
     <p class="muted" style="margin:0 0 4px;font-size:13px">${isFuture ? '아직 시작 전인 연도예요' : isPast ? `${Y}년 결산` : `${fmtDate(last)} 기준 · 경과율 ${pct(el)}`}</p>
-    ${!isFuture ? donutSVG(parts.map(p => ({ v: p.act, color: RATIO_COLORS[p.i] })), '기준수입', shortMoney(baseAct), `${Y}년 1:2:7 실적`) : ''}
+    ${!isFuture ? donutSVG(parts.map(p => ({ v: p.act, color: RATIO_COLORS[p.i], attr: `data-r127="${p.i}" style="cursor:pointer"` })), '기준수입', shortMoney(baseAct), `${Y}년 1:2:7 실적`) : ''}
     <div class="bud-top"><span>기준수입 <b>${man(baseAct)}</b>${baseBudget ? ` / 예산 <b>${man(baseBudget)}</b>` : ''}만원</span>
       ${baseBudget && !isFuture ? `<span class="badge ${REPAY_LV[incLv.level].cls}">${pct(incLv.rate)}</span>` : ''}</div>
     ${baseBudget && !isFuture ? repayBar(incLv.rate, el, REPAY_LV[incLv.level].cls, isPast) : ''}
     ${!ib ? `<div class="notice" style="margin:8px 0">수입 예산을 입력하면 저금·빚상환·소비의 목표 금액이 계산돼요.
       <button class="link-btn" data-bpart="income" style="padding:4px 0 0;display:block">💰 수입 예산 입력하기 ›</button></div>` : ''}
     <div style="margin-top:6px">
-    ${parts.map(p => `
-      <div class="cat-row" style="cursor:default">
+    ${parts.map(p => { const open = state.r127Open === p.i; return `
+      <div class="cat-row ${open ? 'open' : ''}" data-r127="${p.i}">
         <span class="dot" style="background:${RATIO_COLORS[p.i]}"></span>
-        <span class="nm" style="white-space:normal">${p.name} <span class="muted" style="font-size:12px;white-space:nowrap">목표 ${p.pctTarget}%${p.target ? ` (${man(p.target)}만)` : ''}</span></span>
+        <span class="nm" style="white-space:normal">${p.name}${open ? ' ▾' : ''} <span class="muted" style="font-size:12px;white-space:nowrap">목표 ${p.pctTarget}%${p.target ? ` (${man(p.target)}만)` : ''}</span></span>
         <span class="sh ${p.ok === null ? '' : p.ok ? 'good' : 'bad'}" style="font-weight:700">${p.real === null ? '-' : pct(p.real)}</span>
         <span class="amt">${man(p.act)}만</span>
         <span class="chg">${p.lv && !isFuture ? `<span class="badge ${p.lv.cls}">${p.lv.icon}${p.lv.label}</span>` : ''}</span></div>
-      ${p.target && !isFuture ? `<div class="row-detail">${repayBar(p.rate, el, p.lv.cls, isPast)}
+      ${open ? `${p.target && !isFuture ? `<div class="row-detail">${repayBar(p.rate, el, p.lv.cls, isPast)}
         <div class="bud-meta muted"><span>목표 ${man(p.target)}만원 중 ${pct(p.rate)}</span></div></div>` : ''}
-      ${p.i === 1 ? debtPlanCompare(Y, p.target, baseBudget, p.act, isFuture) : ''}`).join('')}
+      ${p.i === 0 ? saveDetail(Y, R, isFuture) : ''}
+      ${p.i === 1 ? debtPlanCompare(Y, p.target, baseBudget, p.act, isFuture) : ''}
+      ${p.i === 2 && isFuture ? '<p class="muted" style="margin:0 0 6px 22px;font-size:12px">아직 실적이 없어요.</p>' : ''}` : ''}`; }).join('')}
+    <p class="muted" style="margin:4px 0 0;font-size:12px">저금·빚상환·소비를 누르면 자세한 내용이 펼쳐져요.</p>
     </div>
     <p class="muted" style="margin:8px 0 0;font-size:12px">기타수입(부의금·상속 등) ${man(R.otherInc[Y] || 0)}만원은 기준수입에서 뺐어요.
-      저금 = 저축·투자 계좌 순입금(연금 포함), 빚상환 = 장기 대출 원금(외부자금 제외), 소비 = 지출 전체(선지출·이자 포함).</p>
+      저금 = 저축·투자 계좌에 새로 넣은 돈(연금 포함, 만기 해지 후 다시 넣은 돈 제외), 빚상환 = 장기 대출 원금(외부자금 제외), 소비 = 지출 전체(선지출·이자 포함).</p>
+  </div>`;
+}
+
+// ----- 저금 상세 (1:2:7 카드에서 저금을 눌렀을 때): 계좌별 새로 모은 돈 + 제외한 재예치 -----
+function saveDetail(Y, R, isFuture) {
+  if (isFuture) return '<p class="muted" style="margin:0 0 6px 22px;font-size:12px">아직 실적이 없어요.</p>';
+  const byAcc = Object.entries(R.saveByAcc[Y] || {}).filter(([, v]) => Math.round(v / 1e4)).sort((a, b) => b[1] - a[1]);
+  const rd = R.reDepList[Y] || [], rdSum = R.reDep[Y] || 0;
+  return `<div class="pace-box" style="font-size:13px">
+    <div class="muted" style="font-size:12px;margin-bottom:2px">계좌별 새로 모은 돈</div>
+    ${byAcc.map(([a, v]) => `<div class="bud-meta"><span>${esc(a)}</span><b>${man(v)}만</b></div>`).join('') || '<div class="muted">없음</div>'}
+    <div class="bud-meta" style="border-top:1px dashed var(--line);margin-top:4px;padding-top:4px"><span>저금 실적</span><b>${man(R.save[Y] || 0)}만</b></div>
+    ${rdSum ? `<div class="muted" style="font-size:12px;margin-top:6px">기존 예적금 만기·해지 후 다시 넣은 돈 <b>${man(rdSum)}만원</b>은 새로 모은 돈이 아니라서 산출에서 제외했어요.</div>
+      ${rd.map(x => `<div class="bud-meta muted" style="font-size:12px"><span>${fmtDate(x.date).slice(5)} ${esc(x.acc)}</span><span>−${man(x.ex)}만</span></div>`).join('')}` : ''}
+    <div class="muted" style="font-size:12px;margin-top:4px">저금 계좌에서 꺼낸 돈(만기 해지 등)은 실적에서 빼지 않아요.</div>
   </div>`;
 }
 
@@ -2088,6 +2138,10 @@ function bindBudget() {
   if (state.tab !== 'budget') return;
   app.querySelectorAll('[data-byear]').forEach(b => b.onclick = () => { state.budgetYear = b.dataset.byear; state.budgetEdit = false; state.incEdit = false; render(); });
   app.querySelectorAll('[data-bpart]').forEach(b => b.onclick = () => { state.budgetPart = b.dataset.bpart; render(); });
+  app.querySelectorAll('[data-r127]').forEach(el => el.onclick = () => {
+    const y = window.scrollY, i = Number(el.dataset.r127);
+    state.r127Open = state.r127Open === i ? null : i; render(); window.scrollTo(0, y);
+  });
   const ed = document.getElementById('btnBudgetEdit');
   if (ed) ed.onclick = () => { state.budgetEdit = true; render(); };
   const ie = document.getElementById('btnIncEdit');
@@ -3295,7 +3349,7 @@ function renderSettings() {
 /* =====================================================================
    9단계: PIN 잠금 + 앱 설치
    ===================================================================== */
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const RELOCK_OPTIONS = [[0, '바로'], [1, '1분 후'], [5, '5분 후'], [10, '10분 후']];
 
 // ----- 설정 화면: 잠금 카드 -----
