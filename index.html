@@ -179,6 +179,7 @@
   /* ===== 7단계: 자산 / AI ===== */
   .asset-row { padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
   .strong-kv { font-size: 16px; border-top: 2px solid var(--text); margin-top: 4px; }
+  .rpt-head + .strong-kv { border-top: 0; margin-top: 0; }   /* 제목 밑줄과 겹쳐 두 줄로 보이지 않게 */
   .ext-edit select { display: block; width: 100%; margin-top: 3px; border: 1px solid var(--line); border-radius: 8px; padding: 9px; font-size: 15px; background: #fff; }
   .chip-on { background: var(--main); color: #fff; border-color: var(--main); font-weight: 700; }
   .chk-chip input { margin: 0; }
@@ -2468,14 +2469,48 @@ function payoffOutlook(extraYear) {
   const actual = [{ d: `${Number(years[0]) - 1}1231`, bal: balAt(`${Number(years[0]) - 1}1231`) }];
   years.filter(y => y < lastY).forEach(y => actual.push({ d: `${y}1231`, bal: balAt(`${y}1231`) }));
   actual.push({ d: last, bal: balNow });
-  // 지금 속도: 최근 12개월 원금 상환(외부자금 포함) 합계로 계속 갚음 (먼저 끝난 대출 몫은 남은 대출로)
-  const pace = loans.reduce((s, x) => s + x.pace.total, 0);
-  const endBy = p => { if (balNow <= 0) return { months: 0, date: last }; if (p <= 0) return null;
-    const n = Math.ceil(balNow / (p / 12)); return n > 600 ? null : { months: n, date: Core.addMonths(last, n) }; };
-  const paceEnd = endBy(pace);
-  const simEnd = extraYear > 0 ? endBy(pace + extraYear) : null;
-  // 1년 당기려면 필요한 추가 상환(연)
-  const pull1 = paceEnd && paceEnd.months > 12 ? balNow / (paceEnd.months - 12) * 12 - pace : null;
+  // 지금 속도: 최근 12개월 자력 원금 상환(외부자금 제외) + 지금 잔액 기준 1년 이자 = 1년에 내는 돈(고정)
+  //  매달 이자 = 대출별 잔액 × 금리 ÷ 12, 원금 = 고정 금액 − 이자 → 잔액이 줄면 이자가 줄고 원금을 더 갚음
+  //  원금은 최근 12개월 자력 상환 비율대로 나눠 갚고, 먼저 끝난 대출 몫은 남은 대출로
+  const pace = loans.reduce((s, x) => s + x.pace.self, 0);
+  const rateOf = x => (x.rateNow ? x.rateNow.rate : 0) / 100;
+  const noRate = loans.filter(x => x.balNow > 0 && !x.rateNow).map(x => x.L.name);
+  const int0 = loans.reduce((s, x) => s + x.balNow * rateOf(x), 0);   // 지금 잔액 기준 1년 이자
+  const simulate = extra => {
+    const pay = (pace + int0 + extra) / 12;                          // 한 달에 내는 돈(원금+이자)
+    const bal = loans.map(x => Math.max(0, x.balNow));
+    const share = loans.map(x => Math.max(0, x.pace.self));
+    if (bal.every(b => b <= 0)) return { months: 0, date: last, path: [{ d: last, bal: 0 }] };
+    const path = [{ d: last, bal: balNow }];
+    for (let m = 1; m <= 600; m++) {
+      const interest = bal.reduce((s, b, i) => s + b * rateOf(loans[i]) / 12, 0);
+      let prin = pay - interest;
+      if (prin <= 0) return null;                                    // 이자도 못 갚는 속도
+      while (prin > 0.5 && bal.some(b => b > 0)) {
+        const live = bal.map((b, i) => (b > 0 ? (share[i] || 0) : 0));
+        let tot = live.reduce((a, b) => a + b, 0);
+        const w = tot > 0 ? live : bal.map(b => (b > 0 ? b : 0));
+        tot = w.reduce((a, b) => a + b, 0);
+        let used = 0;
+        bal.forEach((b, i) => { if (b <= 0 || !w[i]) return; const take = Math.min(b, prin * w[i] / tot); bal[i] -= take; used += take; });
+        prin -= used;
+        if (used < 0.5) break;
+      }
+      const left = bal.reduce((a, b) => a + b, 0), d = Core.addMonths(last, m);
+      if (left <= 0.5) { path.push({ d, bal: 0 }); return { months: m, date: d, path }; }
+      if (m % 12 === 0) path.push({ d, bal: left });
+    }
+    return null;
+  };
+  const paceSim = pace > 0 ? simulate(0) : null;
+  const paceEnd = paceSim, simEnd = extraYear > 0 && pace + extraYear > 0 ? simulate(extraYear) : null;
+  // 1년 당기려면 필요한 추가 상환(연): 이분법으로 찾기
+  let pull1 = null;
+  if (paceSim && paceSim.months > 12) {
+    let lo = 0, hi = balNow;
+    for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2, r = simulate(mid); if (r && r.months <= paceSim.months - 12) hi = mid; else lo = mid; }
+    pull1 = hi;
+  }
   // 계획: 대출마다 입력한 연도별 계획(없는 해는 월 정기상환액 × 12)대로
   const curRemain = Math.max(0, 12 - lastM);
   let planEnd = last, planOk = true, stopY = null;
@@ -2500,7 +2535,7 @@ function payoffOutlook(extraYear) {
   const planLine = [{ d: last, bal: balNow }];
   Object.keys(planPts).sort().forEach(y => { const d = `${y}1231`; if (d > last && (planOk || Number(y) <= stopY)) planLine.push({ d, bal: planPts[y] }); });
   if (planOk) { while (planLine.length > 1 && planLine[planLine.length - 1].bal <= 0) planLine.pop(); planLine.push({ d: planEnd, bal: 0 }); }
-  return { last, orig, balNow, missing, actual, pace, paceEnd, simEnd, pull1, planOk, planEnd: planOk ? planEnd : null, stopY, planLine };
+  return { last, orig, balNow, missing, actual, pace, int0, noRate, paceEnd, simEnd, pull1, planOk, planEnd: planOk ? planEnd : null, stopY, planLine };
 }
 
 function renderPayoffChart() {
@@ -2536,8 +2571,8 @@ function renderPayoffChart() {
       <line x1="${x}" x2="${x}" y1="${y - 4}" y2="${10 + row * 12}" stroke="${color}" stroke-width="1" stroke-dasharray="2 2"/>
       <text x="${x}" y="${10 + row * 12 - 2}" text-anchor="${anchor}" class="lbl" style="fill:${color}">${text}</text>`;
   };
-  if (o.paceEnd) g += `<path d="${path([{ d: o.last, bal: o.balNow }, { d: o.paceEnd.date, bal: 0 }])}" fill="none" stroke="${G}" stroke-width="2" stroke-dasharray="6 4"/>`;
-  if (o.simEnd) g += `<path d="${path([{ d: o.last, bal: o.balNow }, { d: o.simEnd.date, bal: 0 }])}" fill="none" stroke="${BL}" stroke-width="2" stroke-dasharray="6 4"/>`;
+  if (o.paceEnd) g += `<path d="${path(o.paceEnd.path)}" fill="none" stroke="${G}" stroke-width="2" stroke-dasharray="6 4"/>`;
+  if (o.simEnd) g += `<path d="${path(o.simEnd.path)}" fill="none" stroke="${BL}" stroke-width="2" stroke-dasharray="6 4"/>`;
   if (o.paceEnd) g += star(o.paceEnd, G, o.simEnd ? 1 : 0, `${ym(o.paceEnd.date)} 완료`);
   if (o.simEnd) g += star(o.simEnd, BL, 0, `추가 시 ${ym(o.simEnd.date)}`);
   if (o.planEnd) { const x = X(o.planEnd); g += `<text x="${x}" y="${Yv(1) + 15}" text-anchor="${x > W * 0.7 ? 'end' : 'middle'}" class="lbl" style="fill:${GR}">계획 ${ym(o.planEnd)}</text>`; }
@@ -2553,14 +2588,16 @@ function renderPayoffChart() {
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="전체 대출 완료 예상 차트">${g}</svg>
     <div class="legend" style="margin-top:2px">
       <span><span class="sw" style="background:${G}"></span> 실제</span>
-      <span><span class="sw" style="background:repeating-linear-gradient(90deg,${G} 0 4px,transparent 4px 7px)"></span> 지금 속도</span>
+      <span><span class="sw" style="background:repeating-linear-gradient(90deg,${G} 0 4px,transparent 4px 7px)"></span> 지금 속도(자력)</span>
       <span><span class="sw" style="background:repeating-linear-gradient(90deg,${GR} 0 3px,transparent 3px 6px)"></span> 계획</span>
       ${o.simEnd ? `<span><span class="sw" style="background:repeating-linear-gradient(90deg,${BL} 0 4px,transparent 4px 7px)"></span> 추가 상환 시</span>` : ''}
     </div>
     <div class="pace-box" style="font-size:13px;margin-top:8px">
-      <div class="bud-meta"><span>지금 속도 <span class="muted" style="font-size:12px">최근 12개월 원금 연 ${man(o.pace)}만</span></span>
+      <div class="bud-meta"><span>지금 속도 <span class="muted" style="font-size:12px">자력 상환</span></span>
         <b>${o.paceEnd ? `${ym(o.paceEnd.date)} 완료` : '계산 불가'}</b></div>
-      ${o.paceEnd ? `<div class="muted" style="font-size:12px;text-align:right">지금부터 ${monthsText(o.paceEnd.months)} 후</div>` : ''}
+      <div class="muted" style="font-size:12px">1년에 내는 돈 ${man(o.pace + o.int0)}만 고정 = 자력 원금 ${man(o.pace)}만 (최근 12개월, 외부자금 제외) + 이자 ${man(o.int0)}만 (지금 잔액 × 금리)</div>
+      ${o.paceEnd ? `<div class="muted" style="font-size:12px;text-align:right">지금부터 ${monthsText(o.paceEnd.months)} 후</div>` : o.pace > 0 ? '<div class="bad" style="font-size:12px">이 속도로는 이자를 갚기도 빠듯해요.</div>' : '<div class="muted" style="font-size:12px">최근 12개월 자력 상환이 없어 계산할 수 없어요.</div>'}
+      ${o.noRate.length ? `<div class="bad" style="font-size:12px">금리를 입력하지 않은 대출(${o.noRate.map(esc).join(', ')})은 이자 0으로 계산했어요.</div>` : ''}
       <div class="bud-meta"><span>입력한 상환계획대로</span><b>${o.planEnd ? `${ym(o.planEnd)} 완료` : '계획 부족'}</b></div>
       ${!o.planOk ? `<div class="muted" style="font-size:12px">${o.stopY + 1}년부터 계획이 없는 대출이 있어 계산할 수 없어요.</div>` : ''}
       ${diff !== null && diff !== 0 ? `<div class="${diff > 0 ? 'good' : 'bad'}" style="font-size:12px;text-align:right">${diff > 0 ? `🟢 지금 속도가 계획보다 ${monthsText(diff)} 빨라요` : `🔴 지금 속도가 계획보다 ${monthsText(-diff)} 늦어요`}</div>` : ''}
@@ -2569,7 +2606,7 @@ function renderPayoffChart() {
         <b style="margin-left:auto;color:${BL}">${o.simEnd ? `${ym(o.simEnd.date)}` : '-'}</b></div>
       ${o.simEnd && o.paceEnd ? `<div class="muted" style="font-size:12px;text-align:right">${monthsText(o.paceEnd.months - o.simEnd.months)} 당겨져요 (저장되지 않는 미리보기)</div>` : ''}
     </div>
-    <p class="muted" style="margin:6px 0 0;font-size:12px">같은 금액을 계속 갚는다고 본 참고값이에요. 먼저 끝난 대출에 내던 돈은 남은 대출에 계속 넣는다고 봤고, 이자가 줄어 더 갚게 되는 효과는 넣지 않았어요.</p>
+    <p class="muted" style="margin:6px 0 0;font-size:12px">1년에 내는 돈(원금+이자)을 지금처럼 고정하면, 잔액이 줄어 이자가 줄어드는 만큼 원금을 더 갚는다고 봤어요. 금리는 대출별 현재 금리 그대로, 먼저 끝난 대출에 내던 돈은 남은 대출에 계속 넣는다고 본 참고값이에요.</p>
   </div>`;
 }
 
@@ -3567,7 +3604,7 @@ function renderSettings() {
 /* =====================================================================
    9단계: PIN 잠금 + 앱 설치
    ===================================================================== */
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 const RELOCK_OPTIONS = [[0, '바로'], [1, '1분 후'], [5, '5분 후'], [10, '10분 후']];
 
 // ----- 설정 화면: 잠금 카드 -----

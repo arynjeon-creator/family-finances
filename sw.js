@@ -4,7 +4,7 @@
    - 인터넷이 안 되면: 저장해 둔 파일로 엽니다
    ※ 가계부 데이터(거래내역·예산 등)는 여기가 아니라 IndexedDB에 있으며, 밖으로 보내지 않습니다.
    ===================================================================== */
-const CACHE = 'gagyebu-v1.4.0';
+const CACHE = 'gagyebu-v1.4.1';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 // 처음 설치될 때 앱 파일을 저장
